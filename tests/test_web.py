@@ -104,6 +104,56 @@ class WebTest(unittest.TestCase):
         status, _, raw = request(self.app, "POST", path, body, headers=headers)
         return status, json.loads(raw)
 
+    def test_source_deadline_conflict_can_be_confirmed_and_revised(self):
+        check = web.study_check
+        moodle = {"title": "Problem Set 07", "course_key": "IMG0001", "kind": "assignment",
+                  "url": "https://www.moodle.tum.de/mod/assign/view.php?id=123",
+                  "due_at": "2030-12-01T22:59:00+00:00"}
+        gmail = dict(moodle, title="Assignment 7", due_at="2030-12-02T22:59:00+00:00",
+                     url="https://mail.google.com/mail/#all/0000000000000001", raw_due="December 2, 23:59")
+        outlook = dict(moodle, title="Assignment 7", url="https://outlook.live.com/mail/0/inbox/id/ABC")
+        reports = [{"source": source, "ok": True, "items": [item]} for source, item in
+                   (("moodle:900001", moodle), ("gmail:watch-demo", gmail), ("outlook:watch-demo", outlook))]
+        check.update(self.planner_dir, reports, now="2030-11-29T00:00:00+00:00")
+        snapshot = self.planner_dir / check.STATE
+        before = snapshot.read_bytes()
+        path = "/api/date-review/confirm-source"
+
+        status, response = self.get("/api/date-review")
+        self.assertEqual(status, 200)
+        item = next(row for row in response["items"] if row["source"].startswith("moodle:"))
+        review = item["source_date_review"]
+        early, late = review["candidates"]
+        self.assertEqual(len(early["observations"]), 2)
+        self.assertEqual(late["observations"][0]["raw"], gmail["raw_due"])
+        self.assertTrue(item["requires_review"])
+        choice = {"id": review["id"], "candidate_id": late["id"], "revision": 0, "confirm": True}
+        self.assertEqual(self.post(path, choice, headers={"host": GOOD["host"]})[0], 403)
+        self.assertEqual(self.post(path, dict(choice, confirm=False))[0], 400)
+        self.assertEqual(self.post(path, dict(choice, candidate_id="unknown"))[0], 400)
+        code, first = self.post(path, choice)
+        self.assertEqual((code, first["at"], first["revision"]), (200, gmail["due_at"], 1))
+        self.assertEqual(self.post(path, choice), (200, first))
+
+        self.assertEqual(self.post(path, dict(choice, candidate_id=early["id"]))[0], 400)
+        code, second = self.post(path, dict(choice, candidate_id=early["id"], revision=1))
+        self.assertEqual((code, second["at"], second["revision"]), (200, moodle["due_at"], 2))
+        normalized = check.normalized_tasks(self.planner_dir, map_path=self.map_path)
+        self.assertEqual(normalized["review_count"], 0)
+        self.assertEqual({row["due_at"] for row in normalized["items"]}, {moodle["due_at"], gmail["due_at"]})
+        for row in normalized["items"]:
+            self.assertEqual(row["source_date_review"]["confirmation"], second)
+        self.assertEqual(snapshot.read_bytes(), before)
+
+        gmail["due_at"] = "2030-12-03T22:59:00+00:00"
+        check.update(self.planner_dir, [reports[1]], now="2030-11-30T00:00:00+00:00")
+        _, response = self.get("/api/date-review")
+        revised = response["items"][0]["source_date_review"]
+        self.assertNotEqual(revised["id"], review["id"])
+        self.assertIsNone(revised["confirmation"])
+        self.assertEqual(self.post(path, dict(choice, revision=2))[0], 400)
+        self.assertEqual(self.calls, [])
+
     def test_date_review_saves_and_edits_locally(self):
         check = web.study_check
         path = FIXTURES / "normalization" / "date-review.json"

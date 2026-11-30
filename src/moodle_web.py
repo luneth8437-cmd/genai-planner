@@ -265,14 +265,19 @@ class Api:
         return await run_in_threadpool(work)
 
     async def confirm_date(self, request: Request):
+        return await self.save_date_review(request, study_check.confirm_normalized_date, "date")
+
+    async def confirm_source_date(self, request: Request):
+        return await self.save_date_review(request, study_check.confirm_source_date, "candidate_id")
+
+    async def save_date_review(self, request, confirm, field):
         data = await self.body(request)
         self.confirmed(data)
 
         def work():
             try:
-                return study_check.confirm_normalized_date(
-                    self.planner_dir, data.get("id"), data.get("date"), data.get("revision"),
-                    map_path=self.map_path if self.map_path.exists() else None)
+                return confirm(self.planner_dir, data.get("id"), data.get(field), data.get("revision"),
+                               map_path=self.map_path if self.map_path.exists() else None)
             except (study_check.DateConfirmationError, DirectoryBusyError) as exc:
                 raise BadRequest(str(exc))
             except (OSError, ValueError, planner.PlanError):
@@ -688,6 +693,7 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/plan", _endpoint(api.plan)),
         Route("/api/date-review", _endpoint(api.date_review)),
         Route("/api/date-review/confirm", _endpoint(api.confirm_date), methods=["POST"]),
+        Route("/api/date-review/confirm-source", _endpoint(api.confirm_source_date), methods=["POST"]),
         Route("/api/progress", _endpoint(api.progress), methods=["POST"]),
         Route("/api/focus", _endpoint(api.focus_state)),
         Route("/api/focus/action", _endpoint(api.focus_action), methods=["POST"]),

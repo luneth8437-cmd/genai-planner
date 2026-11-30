@@ -21,6 +21,7 @@ from local_lock import directory_lock
 
 STATE = '检查记录.json'
 DATE_CONFIRMATIONS = '归一化日期确认.json'
+SOURCE_DATE_CONFIRMATIONS = '跨来源截止时间确认.json'
 
 
 class DateConfirmationError(ValueError):
@@ -344,7 +345,7 @@ def _date_review_id(item):
     return digest(parts)
 
 
-def _date_confirmations(path):
+def _date_confirmations(path, *, field='date'):
     if path is None:
         return {}
     try:
@@ -355,8 +356,10 @@ def _date_confirmations(path):
         choices = state['choices']
         for review_id, choice in choices.items():
             if (not re.fullmatch(r'[a-f0-9]{24}', review_id) or not isinstance(choice, dict)
-                    or set(choice) != {'date', 'revision', 'confirmed_at'}
-                    or planner.valid_date(choice['date']) != choice['date']
+                    or set(choice) != {field, 'revision', 'confirmed_at'}
+                    or not isinstance(choice[field], str)
+                    or (planner.valid_date(choice[field]) != choice[field] if field == 'date'
+                        else not re.fullmatch(r'[a-f0-9]{24}', choice[field]))
                     or type(choice['revision']) is not int or choice['revision'] < 1
                     or not isinstance(choice['confirmed_at'], str)
                     or stamp(choice['confirmed_at']) != choice['confirmed_at']):
@@ -390,8 +393,87 @@ def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
             item['requires_review'] = bool(item['issues'])
         elif item['source'].startswith(('gmail:watch-', 'outlook:watch-')):
             item['due_at'] = None
+    source_path = Path(root) / SOURCE_DATE_CONFIRMATIONS if root is not None else None
+    _attach_source_date_reviews(items, _date_confirmations(source_path, field='candidate_id'))
     return {'schema_version': 1, 'items': items,
             'review_count': sum(item['requires_review'] for item in items)}
+
+
+def _task_identity(item):
+    return item['semester'], item['course_key'], item['task_type'], item['task_number']
+
+
+def _attach_source_date_reviews(items, choices):
+    groups = {}
+    for item in items:
+        semester, course, kind, number = _task_identity(item)
+        if semester and course and kind != 'unknown' and number is not None:
+            groups.setdefault((semester, course, kind, number), []).append(item)
+
+    for identity, records in groups.items():
+        moodle_urls = {item['url'] for item in records if item['source'].startswith('moodle:')}
+        if len(moodle_urls) > 1:
+            continue  # The same number may mean different assignments in the same course.
+        candidates = {}
+        evidence = set()
+        providers = set()
+        for item in records:
+            due = item['times']['due']
+            observation = {'source': item['source'], 'source_id': item['source_id'],
+                           'title': item['title'], 'url': item['url'], 'raw': item['raw_due'] or due['raw']}
+            evidence.add(digest([observation, due['date'], due['at'], due['issue']]))
+            if due['issue'] or not (due['at'] or due['date']):
+                continue
+            providers.add(item['source'].partition(':')[0])
+            candidate_id = digest([due['date'], due['at']])
+            candidate = candidates.setdefault(candidate_id, {
+                'id': candidate_id, 'date': due['date'], 'at': due['at'], 'observations': [],
+            })
+            if observation not in candidate['observations']:
+                candidate['observations'].append(observation)
+        exact = {candidate['at'] for candidate in candidates.values() if candidate['at']}
+        days = {candidate['date'] for candidate in candidates.values()}
+        if len(providers) < 2 or (len(exact) < 2 and len(days) < 2):
+            continue
+        review_id = digest([identity, sorted(evidence)])
+        saved = choices.get(review_id)
+        if saved and saved['candidate_id'] not in candidates:
+            raise DateConfirmationError('已保存的采用时间不在当前候选中。')
+        options = sorted(candidates.values(), key=lambda c: (c['date'], c['at'] or ''))
+        review = {'id': review_id, 'candidates': options,
+                  'confirmation': dict(saved, date=candidates[saved['candidate_id']]['date'],
+                                       at=candidates[saved['candidate_id']]['at']) if saved else None}
+        for item in records:
+            item['source_date_review'] = review
+            item['requires_review'] = item['requires_review'] or saved is None
+
+
+def confirm_source_date(root, review_id, candidate_id, revision, *, map_path=None):
+    """Confirm which deadline a group of observations should use, without rewriting the sources."""
+    if (not isinstance(review_id, str) or not re.fullmatch(r'[a-f0-9]{24}', review_id)
+            or not isinstance(candidate_id, str) or type(revision) is not int or revision < 0):
+        raise DateConfirmationError('截止时间核对编号或版本无效。')
+    path = Path(root) / SOURCE_DATE_CONFIRMATIONS
+    with directory_lock(path):
+        result = normalized_tasks(root, map_path=map_path)
+        review = next((item['source_date_review'] for item in result['items']
+                       if item.get('source_date_review', {}).get('id') == review_id), None)
+        if review is None:
+            raise DateConfirmationError('来源记录可能已变更，请刷新后重新核对。')
+        candidate = next((item for item in review['candidates'] if item['id'] == candidate_id), None)
+        if candidate is None:
+            raise DateConfirmationError('请选择该组来源中的一个候选截止时间。')
+        previous = review['confirmation']
+        if previous and previous['candidate_id'] == candidate_id:
+            return previous
+        current = previous['revision'] if previous else 0
+        if revision != current:
+            raise DateConfirmationError('采用时间已变更，请刷新后再修改。')
+        saved = {'candidate_id': candidate_id, 'revision': current + 1, 'confirmed_at': stamp()}
+        choices = _date_confirmations(path, field='candidate_id')
+        choices[review_id] = saved
+        planner._write_json(path, {'version': 1, 'choices': choices})
+        return dict(saved, date=candidate['date'], at=candidate['at'])
 
 
 def tracked_dates(root, *, map_path=None):
@@ -400,14 +482,14 @@ def tracked_dates(root, *, map_path=None):
     for item in result['items']:
         if (item['source'].startswith('moodle:') and item['course_key']
                 and item['task_number'] is not None and item['due_at']):
-            identity = (item['course_key'], item['task_type'], item['task_number'])
+            identity = _task_identity(item)
             moodle.setdefault(identity, {})[item['url']] = item['due_at']
     items = []
     for item in result['items']:
         mail = item['source'].startswith(('gmail:watch-', 'outlook:watch-'))
-        if not mail and 'date_review' not in item:
+        if not mail and 'date_review' not in item and 'source_date_review' not in item:
             continue
-        identity = (item['course_key'], item['task_type'], item['task_number'])
+        identity = _task_identity(item)
         matches = moodle.get(identity, {})
         if mail and len(matches) == 1:
             url, due = next(iter(matches.items()))
