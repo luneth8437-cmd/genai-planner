@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GenAI Planner · Task normalization</title>
+<style>
+:root{color-scheme:light;--ink:#16293b;--muted:#485e70;--blue:#075b99;--line:#d6e1ea;--soft:#eef4f9;--good:#196146;--warn:#855309}
+*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:1130px;margin:auto;padding:38px 24px 64px}header{display:flex;justify-content:space-between;align-items:start;gap:16px;border-bottom:1px solid var(--line);padding-bottom:24px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,4vw,3.55rem);line-height:1.08;letter-spacing:-.045em;margin:4px 0 10px}h2{font-size:1.18rem;margin-bottom:12px}h3{font-size:1rem}.brand{font-weight:750;color:var(--blue)}
+small,.muted{color:var(--muted)}.controls{display:flex;flex-wrap:wrap;gap:9px;margin:22px 0}
+button,select{font:inherit;color:var(--ink);border:1px solid #aebfcc;border-radius:8px;padding:8px 13px;background:white}
+button{cursor:pointer;font-weight:650}button:hover:enabled{background:#e6f1fb}button[aria-pressed=true]{background:#e0effc;border-color:#79a7cb}
+button.primary{background:var(--blue);color:white;border-color:var(--blue)}button.primary:hover:enabled{background:#043e6c}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #228bd2;outline-offset:3px}.grid{display:grid;grid-template-columns:1fr 1.15fr;gap:18px}.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+article{border-top:1px solid var(--line);padding:12px 0}article:last-child{padding-bottom:0}.common{background:var(--soft);padding:12px;border-radius:8px;margin-bottom:12px}
+.good{color:var(--good);font-weight:680}.warn{color:var(--warn);font-weight:680}.mono,code{font-family:ui-monospace,monospace}form{margin:12px 0}form label{display:block;margin-bottom:5px}
+.form-actions{display:flex;gap:8px;flex-wrap:wrap}details{margin-top:14px}summary{color:var(--blue);cursor:pointer;font-weight:650}pre{background:var(--soft);padding:12px;max-height:330px;overflow:auto;border-radius:8px}
+@media(max-width:690px){main{padding:24px 14px}.grid{grid-template-columns:1fr}.panel{padding:15px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><p class="brand">GenAI Planner</p><h1 id="title"></h1><p id="intro" class="muted"></p></div><button id="language">中文</button></header>
+<nav class="controls" aria-label="Demo"><button id="compare"></button><button id="review"></button><button class="primary" id="run"></button></nav>
+<div class="grid">
+<section class="panel" aria-labelledby="input-title"><h2 id="input-title"></h2><div id="input"></div></section>
+<section class="panel" aria-labelledby="output-title"><h2 id="output-title"></h2><div id="output"></div></section>
+</div>
+</main>
+<script>
+"use strict";
+const words = {
+  en: {
+    title:"Task normalization", intro:"Offline demo with fictional records. Confirmations are saved in this browser.",
+    compare:"Compare three sources", review:"Review an ambiguous date", run:"Show normalized output",
+    raw:"Source records", output:"Normalized records", initial:"Show the output to compare the source records.",
+    course:"Imaginary Algorithms", email:"Email", moodle:"Moodle", announcement:"Course announcement",
+    due:"Source deadline", common:"Normalized course and task", pending:"Needs review",
+    confirmed:"Confirmed date", choose:"Choose the meaning of 03/04/2030",
+    placeholder:"Select a date", dmy:"Day / month / year", mdy:"Month / day / year",
+    confirm:"Confirm date", edit:"Edit confirmation", save:"Save changes", cancel:"Cancel",
+    saved:"Saved in this browser", failed:"Saving was blocked by this browser. Try opening the downloaded file directly.",
+    loadFailed:"Saved confirmations could not be read. This page can still show the example.",
+    original:"The source gives a date with no time of day.", json:"Inspect result JSON",
+    compareNote:"Email and Moodle agree. The announcement reports a different deadline.",
+    reviewYear:"Year inferred from the publication date · review"
+  },
+  zh: {
+    title:"任务归一化", intro:"使用虚构课程数据演示。日期确认保存在当前浏览器中。",
+    compare:"对比三个来源", review:"核对歧义日期", run:"显示归一化结果",
+    raw:"原始来源记录", output:"归一化记录", initial:"点击「显示归一化结果」查看对照。",
+    course:"虚构算法课", email:"邮件", moodle:"Moodle", announcement:"课程公告",
+    due:"原始截止日期", common:"归一后的课程和任务", pending:"待核对",
+    confirmed:"已确认日期", choose:"选择 03/04/2030 的正确解释",
+    placeholder:"请选择日期", dmy:"日 / 月 / 年", mdy:"月 / 日 / 年",
+    confirm:"确认日期", edit:"修改日期", save:"保存修改", cancel:"取消",
+    saved:"已保存在当前浏览器", failed:"浏览器阻止了保存。请尝试下载文件后用浏览器直接打开。",
+    loadFailed:"无法读取已保存的确认，仍可查看演示样例。",
+    original:"来源只提供了日期，具体时刻留空。", json:"查看结果 JSON",
+    compareNote:"邮件和 Moodle 指向同一个截止时刻，公告报告了另一个时间。",
+    reviewYear:"年份由发布时间推断 · 待核对"
+  }
+};
+
+const inputs = [
+  {source:"email", title:"IA Exercise #０７", raw:"November 30, 11:59 PM", at:"2030-11-30T22:59:00+00:00", inferred:true},
+  {source:"moodle", title:"Problem Set 07", raw:"30.11.2030, 23:59", at:"2030-11-30T22:59:00+00:00", inferred:false},
+  {source:"announcement", title:"Übungsblatt 7", raw:"December 2, 23:59", at:"2030-12-02T22:59:00+00:00", inferred:true}
+];
+const sourceRecord = {source:"moodle", title:"Assignment 7", raw:"03/04/2030"};
+const candidateDates = ["2030-04-03", "2030-03-04"];
+const storageKey = "genai-planner-demo/IMG0001/assignment-7/03-04-2030";
+const byId = id => document.getElementById(id);
+let language = "en";
+let scenario = location.hash === "#review" ? "review" : "compare";
+let shown = scenario === "review";
+let editing = false;
+let confirmation = null;
+let storedError = false;
+
+function node(tag, content, parent, className) {
+  const element = document.createElement(tag);
+  if (content !== null) element.textContent = content;
+  if (className) element.className = className;
+  parent.append(element);
+  return element;
+}
+function readChoice() {
+  try {
+    const value = JSON.parse(localStorage.getItem(storageKey));
+    if (value && candidateDates.includes(value.date) &&
+        Number.isInteger(value.revision) && value.revision > 0 &&
+        typeof value.confirmed_at === "string") confirmation = value;
+  } catch {
+    storedError = true;
+  }
+}
+function renderReview(parent, text) {
+  const card = node("article", null, parent);
+  const status = node("p", confirmation ? text.confirmed + " · " + confirmation.date : text.pending,
+    card, confirmation ? "good" : "warn");
+  status.setAttribute("role", "status");
+  node("small", text.original, card);
+  if (storedError) node("p", text.loadFailed, card, "warn");
+  if (confirmation && !editing) {
+    node("p", text.saved, card, "muted");
+    const edit = node("button", text.edit, node("div", null, card, "form-actions"));
+    edit.id = "edit";
+    edit.addEventListener("click", () => {
+      editing = true;
+      render();
+      byId("interpretation").focus();
+    });
+    return;
+  }
+  const form = node("form", null, card);
+  const label = node("label", text.choose, form);
+  label.htmlFor = "interpretation";
+  const controls = node("div", null, form, "form-actions");
+  const select = node("select", null, controls);
+  select.id = "interpretation";
+  node("option", text.placeholder, select).value = "";
+  candidateDates.forEach((date, i) => {
+    node("option", date + " · " + (i === 0 ? text.dmy : text.mdy), select).value = date;
+  });
+  select.value = confirmation?.date || "";
+  const save = node("button", confirmation ? text.save : text.confirm, controls, "primary");
+  save.type = "submit";
+  save.disabled = !select.value;
+  select.addEventListener("change", () => { save.disabled = !select.value; });
+  if (confirmation) {
+    const cancel = node("button", text.cancel, controls);
+    cancel.type = "button";
+    cancel.addEventListener("click", () => {
+      editing = false;
+      render();
+      byId("edit").focus();
+    });
+  }
+  const error = node("p", "", form, "warn");
+  error.setAttribute("role", "alert");
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!candidateDates.includes(select.value)) return;
+    if (confirmation?.date !== select.value) {
+      const choice = {date:select.value, revision:(confirmation?.revision || 0) + 1,
+        confirmed_at:new Date().toISOString()};
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(choice));
+      } catch {
+        error.textContent = text.failed;
+        return;
+      }
+      confirmation = choice;
+    }
+    storedError = editing = false;
+    render();
+    byId("edit").focus();
+  });
+}
+function render() {
+  const text = words[language];
+  document.documentElement.lang = language;
+  byId("language").textContent = language === "en" ? "中文" : "English";
+  for (const id of ["title","intro","compare","review","run"]) byId(id).textContent = text[id];
+  for (const id of ["compare","review"]) byId(id).setAttribute("aria-pressed", String(id === scenario));
+  byId("input-title").textContent = text.raw;
+  byId("output-title").textContent = text.output;
+  const input = byId("input"), output = byId("output");
+  input.replaceChildren();
+  output.replaceChildren();
+  const records = scenario === "review" ? [sourceRecord] : inputs;
+  for (const item of records) {
+    const row = node("article", null, input);
+    node("h3", text[item.source], row);
+    node("p", item.title, row);
+    node("p", text.due + " · " + item.raw, row);
+  }
+  if (!shown) {
+    node("p", text.initial, output, "muted");
+    return;
+  }
+  const common = node("div", null, output, "common");
+  node("small", text.common, common);
+  node("h3", "IMG0001 · assignment 7", common);
+  const normalized = [];
+  if (scenario === "review") {
+    renderReview(output, text);
+    normalized.push({
+      source:sourceRecord.source, course_key:"IMG0001", title_key:"assignment 7", due_at:null,
+      times:{due:{raw:sourceRecord.raw, date:confirmation?.date || null,
+        at:null, precision:confirmation ? "date" : null, issue:confirmation ? null : "ambiguous_date"}},
+      date_review:{candidates:candidateDates, confirmation},
+      requires_review:!confirmation
+    });
+  } else {
+    for (const item of inputs) {
+      const row = node("article", null, output);
+      node("h3", text[item.source], row);
+      node("p", item.at.replace("T", " ").replace("+00:00", " UTC"), row, "mono");
+      if (item.inferred) node("small", text.reviewYear, row, "warn");
+      normalized.push({source:item.source, course_key:"IMG0001", title_key:"assignment 7",
+        due_at:item.at, raw_due:item.raw, requires_review:item.inferred});
+    }
+    node("p", text.compareNote, output, "muted");
+  }
+  const details = node("details", null, output);
+  node("summary", text.json, details);
+  node("pre", JSON.stringify({items:normalized}, null, 2), details);
+}
+for (const id of ["compare", "review"]) {
+  byId(id).addEventListener("click", () => {
+    scenario = id;
+    editing = false;
+    shown = id === "review";
+    if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+    render();
+  });
+}
+byId("run").addEventListener("click", () => { shown = true; render(); });
+byId("language").addEventListener("click", () => { language = language === "en" ? "zh" : "en"; render(); });
+readChoice();
+render();
+</script>
+</body>
+</html>
