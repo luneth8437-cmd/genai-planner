@@ -256,6 +256,47 @@ def view(root):
             'alerts': list(data['outbox'].values())}
 
 
+def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
+    """Normalize saved check observations or a batch from an upstream extractor."""
+    from course_map import DEFAULT_MAP, load_course_map
+    from task_normalization import TaskNormalizer
+
+    if rules is None:
+        rules = {}
+    if not isinstance(rules, dict) or rules.keys() - {'course_aliases', 'task_type_aliases'}:
+        raise ValueError('归一化规则格式无效。')
+    path = map_path or DEFAULT_MAP
+    courses = load_course_map(path) if map_path is not None or path.is_file() else []
+    normalizer = TaskNormalizer(courses, **rules)
+
+    if payload is None:
+        payload = [dict(item, source=source) for source, snapshot in read(root)['sources'].items()
+                   for item in snapshot['items']]
+    elif isinstance(payload, dict) and isinstance(payload.get('events'), list):
+        # Output of the existing TUMonline calendar tool. The link (when present)
+        # points to the course, so the event id is kept separately.
+        payload = [
+            {'source': 'tumonline:calendar', 'source_id': event.get('id'),
+             'title': event.get('title'), 'module_code': event.get('module_code'),
+             'kind': 'exam' if event.get('exam') else 'schedule', 'url': event.get('url'),
+             'start_at': event.get('start'), 'end_at': event.get('end'),
+             'cancelled': event.get('cancelled'), 'location': event.get('locations')}
+            for event in payload['events']
+        ]
+
+    if not isinstance(payload, list) or any(not isinstance(record, dict) for record in payload):
+        raise ValueError('请输入归一化记录数组或 TUMonline 日历 JSON。')
+    items = []
+    for record in payload:
+        item = normalizer.normalize(record)
+        if item['url']:
+            item['url'] = url(item['url'], item['source'])
+        planner.assert_safe_data(item)
+        items.append(item)
+    return {'schema_version': 1, 'items': items,
+            'review_count': sum(item['requires_review'] for item in items)}
+
+
 def acknowledge(root, ids, *, now=None):
     with directory_lock(Path(root) / STATE):
         data = read(root)
@@ -491,6 +532,10 @@ def main(argv=None):
     p = commands.add_parser('ingest', help='导入浏览器或页面核验后的规范化事项')
     p.add_argument('--input', type=Path, required=True)
     commands.add_parser('view')
+    p = commands.add_parser('normalize', help='只读输出归一化的来源记录（JSON）')
+    p.add_argument('--input', type=Path, help='上游记录数组或 TUMonline 日历 JSON，默认读取已保存的检查记录')
+    p.add_argument('--map', type=Path, help='课程对照表')
+    p.add_argument('--rules', type=Path, help='课程别名及课程专用任务类型映射（JSON）')
     p = commands.add_parser('ack', help='仅在已向用户报告后确认提醒编号')
     p.add_argument('ids', nargs='+')
     commands.add_parser('audit', help='漏录检查：最新快照里提到、检查记录里没有的考核日期（只读）')
@@ -504,6 +549,19 @@ def main(argv=None):
             result = collect(args.root, args.map, sync=args.sync)
         elif args.command == 'ingest':
             result = update(args.root, json.loads(args.input.read_text(encoding='utf-8')))
+        elif args.command == 'normalize':
+            try:
+                payload = None
+                if args.input is not None:
+                    payload = json.loads(args.input.read_text(encoding='utf-8-sig'))
+                    if payload is None:
+                        raise ValueError('输入不能为空。')
+                rules = json.loads(args.rules.read_text(encoding='utf-8-sig')) if args.rules else None
+                result = normalized_tasks(args.root, map_path=args.map, payload=payload, rules=rules)
+            except (AttributeError, OSError, TypeError, ValueError, planner.PlanError):
+                print(json.dumps({'error': '归一化未完成。请核对输入、课程对照表和规则，链接须符合站点限制。'},
+                                 ensure_ascii=False))
+                return 1
         elif args.command == 'ack':
             result = acknowledge(args.root, args.ids)
         elif args.command in ('audit', 'dismiss'):

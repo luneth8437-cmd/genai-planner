@@ -31,6 +31,30 @@
 
 课程可以用名称的一部分、课程简称或编号指定。Moodle 和 Artemis 的课程编号互不相通：问 Artemis 的课时，说明“Artemis 上的”。如果名称对应多门课，AI 会需要更明确的课程信息。文字说明在课程列表里可能只有简短预览，可以再让 AI 读取完整课程页。
 
+## Planner 任务归一化
+
+在仓库目录运行 `python -I -B study_check.py normalize`，可从已有的本地检查记录读取 Moodle、Artemis 等来源的事项，逐条输出 JSON。也可以用 `--input` 读取上游抽取的任务数组，或 `tumonline_calendar` 工具输出的 JSON。这个命令只读取本地文件并输出到终端。
+
+用虚构的邮件、Moodle 作业和公告演示（以下是一条命令）：
+
+```powershell
+python -I -B study_check.py normalize --map tests/fixtures/course_map.md --rules tests/fixtures/normalization/rules.json --input tests/fixtures/normalization/tasks.json
+```
+
+三条记录的 `course_key` 都是 `IMG0001`，`title_key` 都是 `assignment 7`。邮件和 Moodle 的截止时间都换算成 `2030-11-30T22:59:00+00:00`，公告中的新时间另有一条记录。输出保留原始标题、时间文字和来源，供后续代码判断这些记录是否对应同一个任务。
+
+| 输入字段 | 约定 |
+|---|---|
+| `source`、`title` | 必填。来源可用 `moodle`、`artemis`、`email`、`announcement` 等。 |
+| `source_id`、`url` | 可选的来源记录编号和链接。链接沿用检查命令的站点校验。 |
+| `course_id`、`course_key`、`module_code`、`course`、`semester` | 可选的课程线索。Moodle 和 Artemis 平台编号按来源区分，课程代号跨学期重复时可传课程对照表中的学期。 |
+| `kind` 或 `task_type`、`task_number` | 可选的上游类型与编号。模块也会从标题提取词和编号。 |
+| `published_at`、`due_at`、`raw_due`、`start_at`、`end_at` | 可选的时间字符串。`raw_due` 是缺少 `due_at` 时的输入。支持 ISO 8601、德式日期、部分英文和德文日期，以及 `tomorrow`、`next Monday` 等相对日期。 |
+
+默认使用本机的课程对照表。需要添加课程别名或按课程指定 `Exercise` 对应的类型时，可参考 [规则样例](../tests/fixtures/normalization/rules.json) 传入 `--rules`。Python 调用方可直接使用 `task_normalization.TaskNormalizer.normalize(record)`。
+
+输出中的 `times` 记录原值、柏林当地日期、精度和解析问题，带时刻的值同时以 UTC 输出到 `due_at`、`start_at` 等字段。仅有日期时保留日期精度，时刻字段为 `null`。相对日期使用发布时间。缺少年份时，取距离发布时间最近的候选并标记待核对。课程别名冲突、夏令时歧义和斜线日期等情况通过 `issues` 和 `requires_review` 提示。
+
 ## 不用 AI：本机网页界面
 
 双击桌面上的 **TUM 学习小助理**（开始菜单里也有，可以搜索）。不会出现黑色终端；页面在你平时用的 Chrome 里新开一个标签页，和其他网页放在一起（没装 Chrome 时用默认浏览器）。
