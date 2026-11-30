@@ -2968,7 +2968,8 @@ async function viewDateReview() {
 
 function dateReviewCard(item) {
   const review = item.date_review;
-  const sourceName = item.source.startsWith("gmail:watch-") ? "Gmail 原邮件" : item.source;
+  const sourceLabels = { gmail: "Gmail 原邮件", outlook: "Outlook 原邮件" };
+  const sourceName = sourceLabels[item.source.split(":", 1)[0]] || item.source;
   const source = external(item.url, sourceName) || sourceName;
   const due = item.times.due;
   const match = item.moodle_match;

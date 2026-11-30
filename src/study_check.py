@@ -27,7 +27,11 @@ class DateConfirmationError(ValueError):
     """A user-facing problem saving or applying a date confirmation."""
 
 HOSTS = {'www.moodle.tum.de', 'artemis.tum.de', 'campus.tum.de'}
-SOURCE = re.compile(r'(moodle|artemis|tumonline|gmail):[\w-]+')
+SOURCE = re.compile(r'(moodle|artemis|tumonline|gmail|outlook):[\w-]+')
+MAIL_NAMES = {'gmail': 'Gmail', 'outlook': 'Outlook'}
+OUTLOOK_HOSTS = {'outlook.office.com', 'outlook.office365.com', 'outlook.live.com'}
+OUTLOOK_ITEM = re.compile(r'[a-zA-Z0-9+/=_-]{1,1200}')
+OUTLOOK_PATH = re.compile(r'(/mail/(?:[0-9]+/)?(?:deeplink/read|inbox/id|id))/([^/]+)/?')
 # Only the thread part of a Gmail link is kept; `authuser=` would store the account address.
 GMAIL_FRAGMENT = re.compile(r'(?:all|inbox)/(thread-f:\d+)(?:\|msg-f:\d+)?|(?:all|inbox)/([0-9a-f]{16,32})')
 PRIVATE = re.compile(r'cookie|sesskey|password|secret|token|jwt|saml|authorization|session_code|client_data', re.I)
@@ -42,8 +46,26 @@ def stamp(value=None):
     return value.astimezone(timezone.utc).isoformat(timespec='seconds')
 
 
+def _outlook_url(p):
+    from urllib.parse import quote, urlencode
+    if (p.scheme != 'https' or p.hostname not in OUTLOOK_HOSTS or p.port not in (None, 443)
+            or p.username or p.password or p.fragment):
+        raise ValueError('Outlook 邮件链接不符合站点限制。')
+    if p.path in ('/owa', '/owa/'):
+        ids = [value for key, value in parse_qsl(p.query) if key.casefold() == 'itemid']
+        if len(ids) == 1 and OUTLOOK_ITEM.fullmatch(ids[0]):
+            query = urlencode({'ItemID': ids[0], 'exvsurl': 1, 'viewmodel': 'ReadMessageItem'})
+            return urlunsplit(('https', p.hostname, '/owa/', query, ''))
+    match = OUTLOOK_PATH.fullmatch(p.path)
+    if match and OUTLOOK_ITEM.fullmatch(item_id := unquote(match[2])):
+        return f'https://{p.hostname}{match[1]}/{quote(item_id, safe="")}'
+    raise ValueError('Outlook 邮件链接格式无效。')
+
+
 def url(value, source=''):
     p = urlsplit(value)
+    if source.startswith('outlook:'):
+        return _outlook_url(p)
     if source.startswith('gmail:') and p.hostname == 'mail.google.com':
         match = GMAIL_FRAGMENT.fullmatch(p.fragment)
         if (p.scheme != 'https' or p.port not in (None, 443) or p.username or p.password
@@ -79,7 +101,7 @@ def normalize(item, source):
     for key in ('details', 'raw_due', 'merge_key', 'grade'):
         if result[key] is not None and not isinstance(result[key], str):
             raise ValueError('检查说明和成绩须为原始文字。')
-    if source.startswith('gmail:') and item.get('source_id') is not None:
+    if source.partition(':')[0] in MAIL_NAMES and item.get('source_id') is not None:
         if not isinstance(item['source_id'], str) or not re.fullmatch(r'[a-f0-9]{16,32}', item['source_id']):
             raise ValueError('邮件来源编号无效。')
         result['source_id'] = item['source_id']
@@ -93,7 +115,10 @@ def normalize(item, source):
     result['source'] = source
     # Same Moodle activity from the calendar and assignment page is one item.
     identity = result['merge_key'] or result.get('source_id') or result['url']
-    result['key'] = digest([result['course_key'], identity, result['kind']])
+    key_parts = [result['course_key'], identity, result['kind']]
+    if source.startswith('outlook:'):
+        key_parts.append(source)
+    result['key'] = digest(key_parts)
     return result
 
 
@@ -136,7 +161,6 @@ def _observation_rank(item):
     title, url and date (all dates are still compared for `conflict`)."""
     official = item['kind'] in ('exam', 'registration', 'withdrawal', 'grade', 'schedule')
     tumonline = item['source'].startswith('tumonline:')
-    mail = item['source'].startswith('gmail:')
     # TODO(human): decide where a `gmail:` observation ranks against the platform ones.
     # Exact dates beat unknown dates; the platform owns its own activities.
     return (not bool(item.get('due_at')), not tumonline if official else tumonline, item['source'])
@@ -179,7 +203,7 @@ def update(root, reports, *, now=None):
                 if not isinstance(report.get('items'), list):
                     raise ValueError('成功来源必须提供事项列表。')
                 items = [normalize(i, name) for i in report['items']]
-                if name.startswith('gmail:'):
+                if name.partition(':')[0] in MAIL_NAMES:
                     items = _keep_mail_items(previous['items'], items, checked)
                 current.update(items=items, last_success=checked)
             planner.assert_safe_data(current)
@@ -364,7 +388,7 @@ def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
             item['due_at'] = due['at']
             item['issues'].pop('due', None)
             item['requires_review'] = bool(item['issues'])
-        elif item['source'].startswith('gmail:watch-'):
+        elif item['source'].startswith(('gmail:watch-', 'outlook:watch-')):
             item['due_at'] = None
     return {'schema_version': 1, 'items': items,
             'review_count': sum(item['requires_review'] for item in items)}
@@ -380,7 +404,7 @@ def tracked_dates(root, *, map_path=None):
             moodle.setdefault(identity, {})[item['url']] = item['due_at']
     items = []
     for item in result['items']:
-        mail = item['source'].startswith('gmail:watch-')
+        mail = item['source'].startswith(('gmail:watch-', 'outlook:watch-'))
         if not mail and 'date_review' not in item:
             continue
         identity = (item['course_key'], item['task_type'], item['task_number'])
@@ -390,11 +414,11 @@ def tracked_dates(root, *, map_path=None):
             item['moodle_match'] = {'url': url, 'due_at': due,
                                     'different': bool(item['due_at'] and item['due_at'] != due)}
         items.append(item)
-    sources = [{'name': 'Gmail' if name.startswith('gmail:watch-') else 'Moodle',
+    sources = [{'name': MAIL_NAMES.get(name.partition(':')[0], 'Moodle'),
                 'ok': snapshot.get('ok'), 'checked_at': snapshot.get('checked_at'),
                 'last_success': snapshot.get('last_success')}
                for name, snapshot in read(root)['sources'].items()
-               if name.startswith('gmail:watch-') or name == 'moodle:deadlines']
+               if name.startswith(('gmail:watch-', 'outlook:watch-')) or name == 'moodle:deadlines']
     return {'items': sorted(items, key=lambda item: (not item['requires_review'],
                        not bool(item.get('moodle_match', {}).get('different')))),
             'sources': sources}
@@ -657,20 +681,23 @@ def collect(root, map_path=None, *, sync=False, owner=None, quick=False):
     return receipt
 
 
-def watch(root, map_path=None, *, gmail=False, interval=300, once=False):
+def watch(root, map_path=None, *, gmail=False, outlook=False, interval=300, once=False):
     import time
     from course_map import DEFAULT_MAP, load_course_map
     from local_lock import DirectoryBusyError
     from tum_moodle_auto import TumMcpServer
     if interval < 60:
         raise ValueError('检查间隔至少 60 秒。')
+    mail_providers = {}
     if gmail:
-        from gmail_sync import Gmail, GmailError, collect as collect_mail
-        try:
-            client = Gmail.configured()
-        except GmailError as exc:
-            print(json.dumps({'error': str(exc)}, ensure_ascii=False))
-            return 1
+        from gmail_sync import Gmail
+        mail_providers['gmail'] = Gmail
+    if outlook:
+        from outlook_sync import Outlook
+        mail_providers['outlook'] = Outlook
+    if mail_providers:
+        from mail_sync import MailSyncError, collect as collect_mail
+    mail_clients = {}
     owner = TumMcpServer()
     with directory_lock(Path(root) / '自动检查'):
         while True:
@@ -679,11 +706,15 @@ def watch(root, map_path=None, *, gmail=False, interval=300, once=False):
                 reports['moodle'] = collect(root, map_path, quick=True, owner=owner)
             except (ValueError, OSError, planner.PlanError, DirectoryBusyError):
                 reports['moodle'] = {'ok': False}
-            if gmail:
+            for name, provider in mail_providers.items():
                 try:
-                    reports['gmail'] = collect_mail(root, client, load_course_map(map_path or DEFAULT_MAP))
+                    if name not in mail_clients:
+                        mail_clients[name] = provider.configured()
+                    reports[name] = collect_mail(root, mail_clients[name], load_course_map(map_path or DEFAULT_MAP))
+                except MailSyncError as exc:
+                    reports[name] = {'ok': False, 'error': str(exc)}
                 except (ValueError, OSError, planner.PlanError, DirectoryBusyError):
-                    reports['gmail'] = {'ok': False}
+                    reports[name] = {'ok': False}
             print(json.dumps({'checked_at': stamp(), 'sources': reports}, ensure_ascii=False), flush=True)
             if once:
                 return int(not all(report['ok'] for report in reports.values()))
@@ -700,9 +731,14 @@ def main(argv=None):
     p = commands.add_parser('gmail-setup', help='连接 Gmail 只读采集')
     p.add_argument('--client', type=Path, required=True)
     p.add_argument('--label', default='TUM-Planner')
-    p = commands.add_parser('watch', help='定期采集 Moodle 和已授权的 Gmail')
+    p = commands.add_parser('outlook-setup', help='连接 Outlook 只读采集')
+    p.add_argument('--client-id', required=True, help='Microsoft Entra 应用客户端 ID')
+    p.add_argument('--tenant', default='common')
+    p.add_argument('--folder', default='TUM-Planner')
+    p = commands.add_parser('watch', help='定期采集 Moodle 和已授权的邮箱')
     p.add_argument('--map', type=Path)
     p.add_argument('--gmail', action='store_true')
+    p.add_argument('--outlook', action='store_true')
     p.add_argument('--interval', type=int, default=300, help='两轮之间的秒数（至少 60）')
     p.add_argument('--once', action='store_true')
     p = commands.add_parser('ingest', help='导入浏览器或页面核验后的规范化事项')
@@ -738,8 +774,16 @@ def main(argv=None):
             except GmailError as exc:
                 print(json.dumps({'error': str(exc)}, ensure_ascii=False))
                 return 1
+        elif args.command == 'outlook-setup':
+            from outlook_sync import MailSyncError, authorize
+            try:
+                result = authorize(args.client_id, args.tenant, args.folder)
+            except MailSyncError as exc:
+                print(json.dumps({'error': str(exc)}, ensure_ascii=False))
+                return 1
         elif args.command == 'watch':
-            return watch(args.root, args.map, gmail=args.gmail, interval=args.interval, once=args.once)
+            return watch(args.root, args.map, gmail=args.gmail, outlook=args.outlook,
+                         interval=args.interval, once=args.once)
         elif args.command == 'ingest':
             result = update(args.root, json.loads(args.input.read_text(encoding='utf-8')))
         elif args.command in ('normalize', 'confirm-date'):

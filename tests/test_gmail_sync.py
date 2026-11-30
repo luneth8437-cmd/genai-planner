@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import course_map
 import gmail_sync as gmail
+import mail_sync
 import study_check as check
 
 MAP = Path(__file__).with_name("fixtures") / "course_map.md"
@@ -20,6 +21,7 @@ SKIPPED = "0000000000000004"
 
 
 class FakeMail:
+    provider = "gmail"
     account_key = "1234567890abcdef1234"
 
     def __init__(self):
@@ -39,7 +41,7 @@ class FakeMail:
 
     def message(self, message_id):
         self.fetched.append(message_id)
-        return (*self.messages[message_id], EXACT)
+        return (*self.messages[message_id], "https://mail.google.com/mail/#all/" + EXACT)
 
 
 class SyncTests(unittest.TestCase):
@@ -49,7 +51,7 @@ class SyncTests(unittest.TestCase):
         self.courses = course_map.load_course_map(MAP)
 
     def collect(self):
-        return gmail.collect(self.root, self.mail, self.courses, now=NOW)
+        return mail_sync.collect(self.root, self.mail, self.courses, now=NOW)
 
     def test_import_keeps_sources_and_routes_uncertainty(self):
         moodle = {"title": "Assignment 7", "course_key": "IMG0001", "kind": "assignment",
@@ -92,12 +94,12 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(gmail.plain_body(nested), "Due: tomorrow")
 
     def test_skip_ambiguous_course_and_quoted_dates(self):
-        names = gmail.course_names(self.courses)
-        row = gmail.extract("IMG0001 IMG0003 Assignment 7", "Due: 2031-01-04 23:59",
-                           NOW, EXACT, names, check.planner.berlin_now)
+        names = mail_sync.course_names(self.courses)
+        row = mail_sync.extract("IMG0001 IMG0003 Assignment 7", "Due: 2031-01-04 23:59",
+                           NOW, EXACT, names, check.planner.berlin_now, source_url=None)
         self.assertIsNone(row)
-        row = gmail.extract("IMG0001 Assignment 7", "See below.\n> Due: 2031-01-04 23:59",
-                           NOW, EXACT, names, check.planner.berlin_now)
+        row = mail_sync.extract("IMG0001 Assignment 7", "See below.\n> Due: 2031-01-04 23:59",
+                           NOW, EXACT, names, check.planner.berlin_now, source_url=None)
         self.assertIsNone(row)
 
 

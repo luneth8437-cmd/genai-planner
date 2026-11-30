@@ -1,4 +1,4 @@
-# 自动检查 Moodle 和 Gmail
+# 自动检查 Moodle、Gmail 和 Outlook
 
 **Moodle**：设置好项目原有的登录和课程对照表后，可运行：
 
@@ -16,5 +16,18 @@
 ```
 
 OAuth 凭据保存在系统凭据管理器。邮件查询只针对选定标签，首次读取最近 14 天，后续跳过已经处理的消息。需要别的标签时，在 `gmail-setup` 加 `--label 标签名`。程序只保留提取后的任务字段、日期原文和邮件链接。
+
+### Outlook / Microsoft 365
+
+在 Outlook 网页端创建顶层邮件文件夹 `TUM-Planner`，用 Outlook 收件规则把课程邮件放进该文件夹。也可以用 `--folder` 指定另一个现有的顶层文件夹。
+
+在 Microsoft Entra 注册应用，复制 **Application (client) ID**，启用 **Allow public client flows**，添加 Microsoft Graph 的 **委派权限 Mail.Read**。应用支持的账户类型须涵盖所用邮箱。学校单租户应用可在授权时传入学校的租户 ID。个人账号可用 `--tenant consumers`。学校管理员禁用设备代码或第三方授权时，需要学校批准。
+
+```powershell
+.\.venv\Scripts\python.exe -I -B study_check.py outlook-setup --client-id "<应用客户端 ID>" --folder TUM-Planner
+.\.venv\Scripts\python.exe -I -B study_check.py watch --outlook
+```
+
+根据终端提示在 Microsoft 授权页面登录。授权后，程序通过 Microsoft Graph 读取所选文件夹最近 14 天的邮件。可以同时使用 `watch --gmail --outlook`，两种邮箱一起归一化，并在「日期核对」显示各自来源和原邮件链接。
 
 当前邮件规则支持标题里含有对照表中的课程代码或课程名，以及 **Assignment 7**、**Quiz 2** 这类带编号的事项。邮件还需要有明确的日期句，例如 `Deadline: 2030-12-02 23:59`。需要核对的日期会出现在 **日期核对**，可确认或修改。只有唯一可能对应的 Moodle 项时才并列展示日期。源间日期冲突保留双方日期，交给用户核对。仅在附件、复杂正文或 Moodle 公告里写出的变更仍需打开原文检查。
