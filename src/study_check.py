@@ -20,6 +20,12 @@ import planner
 from local_lock import directory_lock
 
 STATE = '检查记录.json'
+DATE_CONFIRMATIONS = '归一化日期确认.json'
+
+
+class DateConfirmationError(ValueError):
+    """A user-facing problem saving or applying a date confirmation."""
+
 HOSTS = {'www.moodle.tum.de', 'artemis.tum.de', 'campus.tum.de'}
 SOURCE = re.compile(r'(moodle|artemis|tumonline|gmail):[\w-]+')
 # Only the thread part of a Gmail link is kept; `authuser=` would store the account address.
@@ -256,7 +262,7 @@ def view(root):
             'alerts': list(data['outbox'].values())}
 
 
-def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
+def _normalized_observations(root, *, map_path=None, payload=None, rules=None):
     """Normalize saved check observations or a batch from an upstream extractor."""
     from course_map import DEFAULT_MAP, load_course_map
     from task_normalization import TaskNormalizer
@@ -293,8 +299,87 @@ def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
             item['url'] = url(item['url'], item['source'])
         planner.assert_safe_data(item)
         items.append(item)
+    return items
+
+
+def _date_review_id(item):
+    # Bind a decision to the source and exact evidence. A changed source date
+    # gets a fresh review even if the platform reuses the activity ID.
+    return digest([item[k] for k in ('source', 'source_id', 'url', 'title', 'raw_course')]
+                  + [item['times']['due']['raw']])
+
+
+def _date_confirmations(path):
+    if path is None:
+        return {}
+    try:
+        state = json.loads(path.read_text(encoding='utf-8'))
+        if (not isinstance(state, dict) or state.get('version') != 1
+                or not isinstance(state.get('choices'), dict)):
+            raise ValueError
+        choices = state['choices']
+        for review_id, choice in choices.items():
+            if (not re.fullmatch(r'[a-f0-9]{24}', review_id) or not isinstance(choice, dict)
+                    or set(choice) != {'date', 'revision', 'confirmed_at'}
+                    or planner.valid_date(choice['date']) != choice['date']
+                    or type(choice['revision']) is not int or choice['revision'] < 1
+                    or not isinstance(choice['confirmed_at'], str)
+                    or stamp(choice['confirmed_at']) != choice['confirmed_at']):
+                raise ValueError
+        return choices
+    except FileNotFoundError:
+        return {}
+    except (ValueError, OSError, TypeError, planner.PlanError):
+        raise DateConfirmationError('日期确认文件无法读取，已有确认记录已保留。') from None
+
+
+def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
+    """Read normalized observations with any previously confirmed date interpretations."""
+    items = _normalized_observations(root, map_path=map_path, payload=payload, rules=rules)
+    choices = _date_confirmations(Path(root) / DATE_CONFIRMATIONS if root is not None else None)
+    for item in items:
+        due = item['times']['due']
+        if due['issue'] != 'ambiguous_date':
+            continue
+        review_id = _date_review_id(item)
+        saved = choices.get(review_id)
+        if saved and saved['date'] not in due['candidates']:
+            raise DateConfirmationError('已保存的日期不在当前候选中，请核对日期确认文件。')
+        item['date_review'] = {'id': review_id, 'candidates': due['candidates'],
+                               'confirmation': saved}
+        if saved:
+            due.update(date=saved['date'], precision='date', issue=None)
+            item['issues'].pop('due', None)
+            item['requires_review'] = bool(item['issues'])
     return {'schema_version': 1, 'items': items,
             'review_count': sum(item['requires_review'] for item in items)}
+
+
+def confirm_normalized_date(root, review_id, date, revision, *, map_path=None, payload=None, rules=None):
+    """Save or revise an explicit choice for a source date."""
+    if (not isinstance(review_id, str) or not re.fullmatch(r'[a-f0-9]{24}', review_id)
+            or type(revision) is not int or revision < 0):
+        raise DateConfirmationError('日期核对编号或版本无效。')
+    path = Path(root) / DATE_CONFIRMATIONS
+    with directory_lock(path):
+        result = normalized_tasks(root, map_path=map_path, payload=payload, rules=rules)
+        review = next((item['date_review'] for item in result['items']
+                       if item.get('date_review', {}).get('id') == review_id), None)
+        if review is None:
+            raise DateConfirmationError('找不到该日期记录，可能是原始信息已变更，请重新加载。')
+        if date not in review['candidates']:
+            raise DateConfirmationError('请选择原始日期的一个候选解释。')
+        previous = review['confirmation']
+        current_revision = previous['revision'] if previous else 0
+        if previous and previous['date'] == date:
+            return previous
+        if revision != current_revision:
+            raise DateConfirmationError('确认结果已变更，请重新加载后再修改。')
+        new = {'date': date, 'revision': current_revision + 1, 'confirmed_at': stamp()}
+        choices = _date_confirmations(path)
+        choices[review_id] = new
+        planner._write_json(path, {'version': 1, 'choices': choices})
+        return new
 
 
 def acknowledge(root, ids, *, now=None):
@@ -532,10 +617,18 @@ def main(argv=None):
     p = commands.add_parser('ingest', help='导入浏览器或页面核验后的规范化事项')
     p.add_argument('--input', type=Path, required=True)
     commands.add_parser('view')
-    p = commands.add_parser('normalize', help='只读输出归一化的来源记录（JSON）')
-    p.add_argument('--input', type=Path, help='上游记录数组或 TUMonline 日历 JSON，默认读取已保存的检查记录')
-    p.add_argument('--map', type=Path, help='课程对照表')
-    p.add_argument('--rules', type=Path, help='课程别名及课程专用任务类型映射（JSON）')
+    for name, help_text in (
+        ('normalize', '只读输出归一化的来源记录（JSON）'),
+        ('confirm-date', '确认或修改歧义日期的解释'),
+    ):
+        p = commands.add_parser(name, help=help_text)
+        p.add_argument('--input', type=Path, help='上游记录数组或 TUMonline 日历 JSON，默认读取已保存的检查记录')
+        p.add_argument('--map', type=Path, help='课程对照表')
+        p.add_argument('--rules', type=Path, help='课程别名及课程专用任务类型映射（JSON）')
+        if name == 'confirm-date':
+            p.add_argument('id', help='normalize 输出中的 date_review.id')
+            p.add_argument('date', help='选定的 YYYY-MM-DD 日期')
+            p.add_argument('--revision', type=int, default=0, help='首次确认用 0，修改时传当前版本')
     p = commands.add_parser('ack', help='仅在已向用户报告后确认提醒编号')
     p.add_argument('ids', nargs='+')
     commands.add_parser('audit', help='漏录检查：最新快照里提到、检查记录里没有的考核日期（只读）')
@@ -549,7 +642,7 @@ def main(argv=None):
             result = collect(args.root, args.map, sync=args.sync)
         elif args.command == 'ingest':
             result = update(args.root, json.loads(args.input.read_text(encoding='utf-8')))
-        elif args.command == 'normalize':
+        elif args.command in ('normalize', 'confirm-date'):
             try:
                 payload = None
                 if args.input is not None:
@@ -557,7 +650,14 @@ def main(argv=None):
                     if payload is None:
                         raise ValueError('输入不能为空。')
                 rules = json.loads(args.rules.read_text(encoding='utf-8-sig')) if args.rules else None
-                result = normalized_tasks(args.root, map_path=args.map, payload=payload, rules=rules)
+                options = dict(map_path=args.map, payload=payload, rules=rules)
+                if args.command == 'confirm-date':
+                    result = confirm_normalized_date(args.root, args.id, args.date, args.revision, **options)
+                else:
+                    result = normalized_tasks(args.root, **options)
+            except DateConfirmationError as exc:
+                print(json.dumps({'error': str(exc)}, ensure_ascii=False))
+                return 1
             except (AttributeError, OSError, TypeError, ValueError, planner.PlanError):
                 print(json.dumps({'error': '归一化未完成。请核对输入、课程对照表和规则，链接须符合站点限制。'},
                                  ensure_ascii=False))

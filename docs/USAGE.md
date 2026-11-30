@@ -55,6 +55,31 @@ python -I -B study_check.py normalize --map tests/fixtures/course_map.md --rules
 
 输出中的 `times` 记录原值、柏林当地日期、精度和解析问题，带时刻的值同时以 UTC 输出到 `due_at`、`start_at` 等字段。仅有日期时保留日期精度，时刻字段为 `null`。相对日期使用发布时间。缺少年份时，取距离发布时间最近的候选并标记待核对。课程别名冲突、夏令时歧义和斜线日期等情况通过 `issues` 和 `requires_review` 提示。
 
+### 核对歧义截止日期
+
+打开本机学习面板，在左侧进入 **日期核对**。页面列出本地检查记录里有两种有效解释的斜线截止日期，例如 `03/04/2030`。核对原始来源后选择日期，再点 **确认日期**。已确认的记录可以通过 **修改日期** 更新选择，刷新后会读取保存的确认结果。
+
+选择保存在 `Planner/归一化日期确认.json`。原始日期文字、来源链接和日期精度会保留。有其他待核对问题的记录仍显示相应的归一化问题。新来源日期会生成新的核对项。
+
+命令行也能处理已采集的记录，或通过 `--input` 处理同一份外部输入：
+
+```powershell
+python -I -B study_check.py normalize
+python -I -B study_check.py confirm-date <date_review.id> 2030-04-03
+python -I -B study_check.py confirm-date <date_review.id> 2030-03-04 --revision 1
+```
+
+修改时使用 `date_review.confirmation.revision` 的当前值。
+
+用虚构数据演示真实网页时，可在 PowerShell 从仓库目录运行下面三行。网页启动后，进入 **日期核对**，可以保存、刷新、再修改同一条记录。
+
+```powershell
+$demoPlanner = Join-Path ([System.IO.Path]::GetTempPath()) ("planner-date-demo-" + [guid]::NewGuid())
+python -I -B study_check.py --root "$demoPlanner" ingest --input tests/fixtures/normalization/date-review.json
+.\.venv\Scripts\python.exe -I -B tum_moodle_auto.py ui --map tests/fixtures/course_map.md --planner "$demoPlanner"
+```
+
+
 ## 不用 AI：本机网页界面
 
 双击桌面上的 **TUM 学习小助理**（开始菜单里也有，可以搜索）。不会出现黑色终端；页面在你平时用的 Chrome 里新开一个标签页，和其他网页放在一起（没装 Chrome 时用默认浏览器）。

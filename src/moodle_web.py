@@ -47,6 +47,8 @@ import course_board
 import course_map
 import focus
 import planner
+import study_check
+from local_lock import DirectoryBusyError
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 ARTEMIS_PREFIX = "https://artemis.tum.de/"
@@ -249,6 +251,33 @@ class Api:
                 return date_audit.dismiss(self.planner_dir, [data.get("id")], "在课程清单页标为不是考核")
             except date_audit.AuditError as exc:
                 raise BadRequest(str(exc))
+        return await run_in_threadpool(work)
+
+    async def date_review(self, request: Request):
+        def work():
+            try:
+                result = study_check.normalized_tasks(
+                    self.planner_dir, map_path=self.map_path if self.map_path.exists() else None)
+            except study_check.DateConfirmationError as exc:
+                raise BadRequest(str(exc))
+            except (OSError, ValueError, planner.PlanError):
+                raise BadRequest("无法读取日期待核对记录。")
+            return {"items": [item for item in result["items"] if "date_review" in item]}
+        return await run_in_threadpool(work)
+
+    async def confirm_date(self, request: Request):
+        data = await self.body(request)
+        self.confirmed(data)
+
+        def work():
+            try:
+                return study_check.confirm_normalized_date(
+                    self.planner_dir, data.get("id"), data.get("date"), data.get("revision"),
+                    map_path=self.map_path if self.map_path.exists() else None)
+            except (study_check.DateConfirmationError, DirectoryBusyError) as exc:
+                raise BadRequest(str(exc))
+            except (OSError, ValueError, planner.PlanError):
+                raise BadRequest("日期确认无法保存。")
         return await run_in_threadpool(work)
 
     async def plan(self, request: Request):
@@ -649,6 +678,8 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/board/dismiss", _endpoint(api.board_dismiss), methods=["POST"]),
         Route("/api/board/point", _endpoint(api.board_point), methods=["POST"]),
         Route("/api/plan", _endpoint(api.plan)),
+        Route("/api/date-review", _endpoint(api.date_review)),
+        Route("/api/date-review/confirm", _endpoint(api.confirm_date), methods=["POST"]),
         Route("/api/progress", _endpoint(api.progress), methods=["POST"]),
         Route("/api/focus", _endpoint(api.focus_state)),
         Route("/api/focus/action", _endpoint(api.focus_action), methods=["POST"]),

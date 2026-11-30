@@ -1,0 +1,15 @@
+[
+  {
+    "source": "moodle:900001",
+    "ok": true,
+    "items": [
+      {
+        "title": "Assignment 7",
+        "course_key": "IMG0001",
+        "kind": "assignment",
+        "raw_due": "03/04/2030",
+        "url": "https://www.moodle.tum.de/mod/assign/view.php?id=123"
+      }
+    ]
+  }
+]

@@ -2939,6 +2939,69 @@ function boardPoints(row, changed) {
   return box;
 }
 
+async function viewDateReview() {
+  const body = h("div", { class: "panel" }, "正在读取日期…");
+  show(pageHead("日期核对", "选择来源日期的正确解释。"), body);
+  try {
+    const { items } = await api("/date-review");
+    if (!items.length) {
+      body.replaceChildren(notice("当前没有需要核对的歧义截止日期。"));
+      return;
+    }
+    body.replaceChildren(...items.map(dateReviewCard));
+  } catch (error) {
+    body.replaceChildren(notice(error.message));
+  }
+}
+
+function dateReviewCard(item) {
+  const review = item.date_review;
+  const source = external(item.url, item.source) || item.source;
+  const status = h("p", { class: "small", role: "status" });
+  const actions = h("div");
+  const card = h("section", { class: "board-section" },
+    h("h3", null, item.title),
+    h("p", { class: "muted small" }, item.course || item.course_key || "课程待核对", " · ", source),
+    h("p", null, "原始截止日期 ", h("code", null, item.times.due.raw)),
+    status, actions);
+
+  function render(editing = !review.confirmation) {
+    const saved = review.confirmation;
+    status.textContent = saved ? "已确认日期 · " + saved.date : "待核对";
+    if (!editing) {
+      actions.replaceChildren(button("修改日期", () => render(true)));
+      return;
+    }
+    const select = h("select", null, h("option", { value: "" }, "请选择日期"),
+      review.candidates.map((date, index) =>
+        h("option", { value: date }, date + (index === 0 ? "（日/月/年）" : "（月/日/年）"))));
+    select.value = saved?.date || "";
+    const cancel = saved ? button("取消", () => render(false)) : null;
+    const confirm = button(saved ? "保存修改" : "确认日期", async () => {
+      confirm.disabled = select.disabled = true;
+      if (cancel) cancel.disabled = true;
+      try {
+        review.confirmation = await api("/date-review/confirm", {
+          id: review.id, date: select.value, revision: saved?.revision || 0, confirm: true,
+        });
+        render(false);
+        actions.querySelector("button").focus();
+      } catch (error) {
+        status.textContent = error.message;
+        confirm.disabled = select.disabled = false;
+        if (cancel) cancel.disabled = false;
+      }
+    }, "btn primary");
+    confirm.disabled = !select.value;
+    select.addEventListener("change", () => { confirm.disabled = !select.value; });
+    actions.replaceChildren(h("label", null, "日期解释 ", select), " ", confirm, ...(cancel ? [" ", cancel] : []));
+    if (saved) select.focus();
+  }
+
+  render();
+  return card;
+}
+
 // ---------------------------------------------------------------- router
 
 function route() {
@@ -2976,6 +3039,7 @@ function route() {
   else if (page === "grades") viewGrades();
   else if (page === "artemis") viewExercises(/^\d+$/.test(arg || "") ? Number(arg) : null);
   else if (page === "sync") viewSync();
+  else if (page === "date-review") viewDateReview();
   else viewBoard();
   $("#main").focus();
 }

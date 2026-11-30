@@ -104,6 +104,53 @@ class WebTest(unittest.TestCase):
         status, _, raw = request(self.app, "POST", path, body, headers=headers)
         return status, json.loads(raw)
 
+    def test_date_review_saves_and_edits_locally(self):
+        check = web.study_check
+        path = FIXTURES / "normalization" / "date-review.json"
+        reports = json.loads(path.read_text(encoding="utf-8"))
+        check.update(self.planner_dir, reports)
+        snapshot = self.planner_dir / check.STATE
+        original = snapshot.read_bytes()
+
+        status, data = self.get("/api/date-review")
+        self.assertEqual(status, 200)
+        item, = data["items"]
+        review = item["date_review"]
+        self.assertTrue(item["requires_review"])
+        self.assertEqual(review["candidates"], ["2030-04-03", "2030-03-04"])
+        self.assertIsNone(review["confirmation"])
+
+        choice = {"id": review["id"], "date": "2030-04-03", "revision": 0, "confirm": True}
+        self.assertEqual(self.post("/api/date-review/confirm", choice, headers={"host": GOOD["host"]})[0], 403)
+        self.assertEqual(self.post("/api/date-review/confirm", dict(choice, confirm=False))[0], 400)
+        self.assertEqual(self.post("/api/date-review/confirm", dict(choice, date="2030-03-05"))[0], 400)
+        status, first = self.post("/api/date-review/confirm", choice)
+        self.assertEqual((status, first["revision"]), (200, 1))
+        self.assertEqual(self.post("/api/date-review/confirm", choice), (200, first))
+
+        edit = dict(choice, date="2030-03-04")
+        self.assertEqual(self.post("/api/date-review/confirm", edit)[0], 400)
+        status, revised = self.post("/api/date-review/confirm", dict(edit, revision=1))
+        self.assertEqual((status, revised["revision"]), (200, 2))
+
+        status, data = self.get("/api/date-review")
+        item, = data["items"]
+        self.assertEqual(item["date_review"]["confirmation"], revised)
+        self.assertFalse(item["requires_review"])
+        self.assertIsNone(item["due_at"])
+        self.assertEqual(item["times"]["due"]["raw"], "03/04/2030")
+        self.assertEqual(item["times"]["due"]["date"], "2030-03-04")
+        self.assertEqual(snapshot.read_bytes(), original)
+
+        reports[0]["items"][0]["raw_due"] = "05/06/2030"
+        check.update(self.planner_dir, reports)
+        _, data = self.get("/api/date-review")
+        updated, = data["items"]
+        self.assertIsNone(updated["date_review"]["confirmation"])
+        self.assertNotEqual(updated["date_review"]["id"], choice["id"])
+        self.assertEqual(self.post("/api/date-review/confirm", choice)[0], 400)
+        self.assertEqual(self.calls, [])
+
     # -- access control ------------------------------------------------------
 
     def test_plan_enrichment_is_read_only_and_keeps_zero_pass_distinct_from_framework(self):

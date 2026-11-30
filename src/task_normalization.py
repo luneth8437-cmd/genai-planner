@@ -124,6 +124,23 @@ def _parse_date(value, reference):
     return parsed, parts["clock"], issue
 
 
+def slash_date_candidates(value: str) -> list[str]:
+    """Return valid day/month and month/day interpretations of a date-only value."""
+    match = re.fullmatch(r"([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})", value)
+    if not match:
+        return []
+    first, second, year = map(int, match.groups())
+    candidates = []
+    for month, day in ((second, first), (first, second)):
+        try:
+            candidate = date(year, month, day).isoformat()
+        except ValueError:
+            continue
+        if candidate not in candidates:
+            candidates.append(candidate)
+    return candidates
+
+
 def normalize_time(value, *, reference: date | None = None) -> dict:
     """Return UTC for an instant, or a local date without inventing a time."""
     result = {"raw": value, "at": None, "date": None, "precision": None, "issue": None}
@@ -132,6 +149,11 @@ def normalize_time(value, *, reference: date | None = None) -> dict:
     if not isinstance(value, str):
         return dict(result, issue="invalid_date")
     value = " ".join(unicodedata.normalize("NFKC", value).split())
+    candidates = slash_date_candidates(value)
+    if len(candidates) > 1:
+        return dict(result, issue="ambiguous_date", candidates=candidates)
+    if len(candidates) == 1:
+        return dict(result, date=candidates[0], precision="date")
     try:
         if ISO_DATETIME.fullmatch(value):
             instant = datetime.fromisoformat(value)
