@@ -428,6 +428,15 @@ class Api:
             raise BadRequest("days 必须在 1 到 366 之间。")
         return await self.call("upcoming_deadlines", days=days)
 
+    async def tumonline_calendar(self, request: Request):
+        return await self.call("tumonline_calendar", days_before=7, days_after=120)
+
+    async def tumonline_courses(self, request: Request):
+        return await self.call("tumonline_courses")
+
+    async def tumonline_grades(self, request: Request):
+        return await self.call("tumonline_grades")
+
     async def courses(self, request: Request):
         which = request.query_params.get("which", "inprogress")
         if which not in COURSE_LISTS:
@@ -691,6 +700,9 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/focus/export", _endpoint(api.focus_export)),
         Route("/api/focus/import", _endpoint(api.focus_import), methods=["POST"]),
         Route("/api/deadlines", _endpoint(api.deadlines)),
+        Route("/api/tumonline/calendar", _endpoint(api.tumonline_calendar)),
+        Route("/api/tumonline/courses", _endpoint(api.tumonline_courses)),
+        Route("/api/tumonline/grades", _endpoint(api.tumonline_grades)),
         Route("/api/courses", _endpoint(api.courses)),
         Route("/api/courses/{course:int}/activities", _endpoint(api.activities)),
         Route("/api/courses/{course:int}/assignments", _endpoint(api.assignments)),

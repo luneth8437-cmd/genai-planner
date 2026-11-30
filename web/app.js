@@ -104,7 +104,7 @@ async function api(path, body) {
     try { data = await response.json(); } catch (e) { throw new ApiError(outdated); }
     if (data && typeof data === "object" && !Array.isArray(data) && data.error) {
       let message = String(data.error);
-      if (/setup/i.test(message)) message += "\n→ 请先在命令行运行：python -I tum_moodle_auto.py setup，保存 TUM 账号和密码。";
+      if (!path.startsWith("/tumonline/") && /setup/i.test(message)) message += "\n→ 请先在命令行运行：python -I tum_moodle_auto.py setup，保存 TUM 账号和密码。";
       throw new ApiError(message);
     }
     return data;
@@ -2939,6 +2939,54 @@ function boardPoints(row, changed) {
   return box;
 }
 
+const TUMONLINE_PORTAL = "https://campus.tum.de/tumonline/ee/ui/ca2/app/desktop/#/home?$ctx=lang=EN";
+
+function tumonlineTable(columns, rows) {
+  if (!rows.length) return empty("这项查询没有返回记录。");
+  return h("div", { class: "table-wrap" }, h("table", null,
+    h("thead", null, h("tr", null, columns.map(label => h("th", { scope: "col" }, label)))),
+    h("tbody", null, rows.map(row => h("tr", null, row.map(value => h("td", null, value ?? "—")))))));
+}
+
+function viewTumonline(section) {
+  const tabs = [["calendar", "课表与考试"], ["courses", "我的课程"], ["grades", "正式成绩"]];
+  const active = tabs.some(([key]) => key === section) ? section : "calendar";
+  const body = h("div", null);
+  const navigation = h("nav", { class: "tabs", "aria-label": "TUMonline 数据" },
+    tabs.map(([key, label]) => h("a", {
+      href: "#/tumonline/" + key, class: key === active ? "on" : null,
+      "aria-current": key === active ? "page" : null,
+    }, label)));
+  const instructions = h("details", { class: "card" }, h("summary", null, "首次连接 TUMonline"),
+    h("ol", null,
+      h("li", null, "在项目终端运行 ", h("code", null, "python -I -B tum_moodle_auto.py setup-tumonline"), "。"),
+      h("li", null, "登录 TUMonline，在头像菜单的「令牌管理」中激活 TUM Study Helper。"),
+      h("li", null, "勾选需要的日历、我的课程或成绩权限，回到此处点击刷新。")));
+  show(pageHead("TUMonline", "读取已授权的个人课表、课程与成绩。", null,
+    external(TUMONLINE_PORTAL, "打开 TUMonline 门户")), navigation, instructions,
+    button("刷新数据", refresh), body);
+
+  async function refresh() {
+    await load(body, async () => {
+      const data = await api("/tumonline/" + active);
+      if (active === "calendar") {
+        const rows = data.events.map(event => [
+          event.start, event.end, external(event.url, event.title || "打开课程") || event.title,
+          event.cancelled ? "已取消" : event.exam ? "考试" : event.appointment_type,
+          event.locations?.join(" · ") || null,
+        ]);
+        return [h("p", { class: "muted small" }, "时间为柏林当地时间。查看过去 7 天至未来 120 天的可用记录。"),
+          tumonlineTable(["开始", "结束", "事项", "类型", "地点"], rows)];
+      }
+      if (active === "courses") return tumonlineTable(["课程编号", "课程", "学期", "类型"],
+        data.map(course => [course.course_number, course.title, course.semester, course.type]));
+      return tumonlineTable(["日期", "课程", "成绩", "ECTS"],
+        data.map(grade => [grade.date, grade.title, grade.grade, grade.credits]));
+    });
+  }
+  refresh();
+}
+
 async function viewDateReview() {
   const body = h("div", { class: "panel" }, "正在读取日期…");
   show(pageHead("日期核对", "查看自动导入的邮件截止日期，并核对有歧义的记录。"), body);
@@ -3064,6 +3112,7 @@ function route() {
   else if (page === "artemis") viewExercises(/^\d+$/.test(arg || "") ? Number(arg) : null);
   else if (page === "sync") viewSync();
   else if (page === "date-review") viewDateReview();
+  else if (page === "tumonline") viewTumonline(arg);
   else viewBoard();
   $("#main").focus();
 }

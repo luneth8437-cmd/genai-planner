@@ -33,7 +33,7 @@ GOOD = {"host": f"127.0.0.1:{PORT}", "x-ui-token": TOKEN}
 TOOL_NAMES = ("list_courses", "list_activities", "list_files", "read_page", "download",
               "upcoming_deadlines", "grades", "assignments", "sync_course",
               "artemis_courses", "artemis_lectures", "artemis_download", "artemis_sync",
-              "artemis_exercise_repos")
+              "artemis_exercise_repos", "tumonline_calendar", "tumonline_courses", "tumonline_grades")
 
 
 def request(app, method, path, body=None, headers=GOOD):
@@ -267,6 +267,20 @@ class WebTest(unittest.TestCase):
             ("artemis_lectures", {"course": "901"}),
             ("list_files", {"url": "/mod/resource/view.php?id=1"}),
             ("read_page", {"url": "/mod/page/view.php?id=2"}),
+        ])
+
+    def test_tumonline_routes_require_local_auth_and_call_only_read_tools(self):
+        path = "/api/tumonline/calendar"
+        self.assertEqual(self.get(path, headers={"host": GOOD["host"]})[0], 403)
+        self.assertEqual(request(self.app, "POST", path, body={})[0], 405)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.get(path), (200, {"tool": "tumonline_calendar"}))
+        self.assertEqual(self.get("/api/tumonline/courses"), (200, {"tool": "tumonline_courses"}))
+        self.assertEqual(self.get("/api/tumonline/grades"), (200, {"tool": "tumonline_grades"}))
+        self.assertEqual(self.calls, [
+            ("tumonline_calendar", {"days_before": 7, "days_after": 120}),
+            ("tumonline_courses", {}),
+            ("tumonline_grades", {}),
         ])
 
     def test_bad_input_is_rejected_before_any_tool(self):
