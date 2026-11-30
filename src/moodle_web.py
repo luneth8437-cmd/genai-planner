@@ -256,13 +256,12 @@ class Api:
     async def date_review(self, request: Request):
         def work():
             try:
-                result = study_check.normalized_tasks(
+                return study_check.tracked_dates(
                     self.planner_dir, map_path=self.map_path if self.map_path.exists() else None)
             except study_check.DateConfirmationError as exc:
                 raise BadRequest(str(exc))
             except (OSError, ValueError, planner.PlanError):
                 raise BadRequest("无法读取日期待核对记录。")
-            return {"items": [item for item in result["items"] if "date_review" in item]}
         return await run_in_threadpool(work)
 
     async def confirm_date(self, request: Request):

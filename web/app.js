@@ -2941,40 +2941,63 @@ function boardPoints(row, changed) {
 
 async function viewDateReview() {
   const body = h("div", { class: "panel" }, "正在读取日期…");
-  show(pageHead("日期核对", "选择来源日期的正确解释。"), body);
-  try {
-    const { items } = await api("/date-review");
-    if (!items.length) {
-      body.replaceChildren(notice("当前没有需要核对的歧义截止日期。"));
-      return;
+  show(pageHead("日期核对", "查看自动导入的邮件截止日期，并核对有歧义的记录。"), body);
+  let signature = null;
+  async function refresh() {
+    try {
+      if (!body.isConnected) return;
+      if (body.contains(document.activeElement) && document.activeElement.matches("select")) return;
+      const { items, sources } = await api("/date-review");
+      if (!body.isConnected || (body.contains(document.activeElement) && document.activeElement.matches("select"))) return;
+      const next = JSON.stringify({ items, sources });
+      if (next === signature) return;
+      signature = next;
+      const sourceStatus = (sources || []).map(source => h("p", { class: "muted small" },
+        source.name + " · " + (source.ok ? "上次检查 " + boardWhen(source.checked_at)
+          : "最近检查失败" + (source.last_success ? " · 上次成功 " + boardWhen(source.last_success) : ""))));
+      body.replaceChildren(...sourceStatus, ...(items.length ? items.map(dateReviewCard)
+        : [empty("当前没有已导入的邮件日期或待核对的截止日期。")]));
+    } catch (error) {
+      if (!signature) body.replaceChildren(notice(error.message));
+    } finally {
+      if (body.isConnected) setTimeout(refresh, 30000);
     }
-    body.replaceChildren(...items.map(dateReviewCard));
-  } catch (error) {
-    body.replaceChildren(notice(error.message));
   }
+  await refresh();
 }
 
 function dateReviewCard(item) {
   const review = item.date_review;
-  const source = external(item.url, item.source) || item.source;
+  const sourceName = item.source.startsWith("gmail:watch-") ? "Gmail 原邮件" : item.source;
+  const source = external(item.url, sourceName) || sourceName;
+  const due = item.times.due;
+  const match = item.moodle_match;
   const status = h("p", { class: "small", role: "status" });
   const actions = h("div");
   const card = h("section", { class: "board-section" },
     h("h3", null, item.title),
     h("p", { class: "muted small" }, item.course || item.course_key || "课程待核对", " · ", source),
     h("p", null, "原始截止日期 ", h("code", null, item.times.due.raw)),
+    match ? h("p", { class: "small" }, external(match.url, "可能对应的 Moodle 截止时间"), " · ", boardWhen(match.due_at),
+      match.different ? chip("与邮件日期不同", "warn") : null) : null,
     status, actions);
+  if (!review) {
+    status.textContent = item.due_at ? "归一化截止时间 · " + boardWhen(item.due_at)
+      : due.date ? "归一化日期 · " + due.date : "具体时间待核对";
+    return card;
+  }
 
   function render(editing = !review.confirmation) {
     const saved = review.confirmation;
-    status.textContent = saved ? "已确认日期 · " + saved.date : "待核对";
+    status.textContent = saved ? "已确认日期 · " + saved.date
+      : review.reason === "year_inferred" ? "待核对 · 年份由邮件时间推断" : "待核对";
     if (!editing) {
       actions.replaceChildren(button("修改日期", () => render(true)));
       return;
     }
     const select = h("select", null, h("option", { value: "" }, "请选择日期"),
       review.candidates.map((date, index) =>
-        h("option", { value: date }, date + (index === 0 ? "（日/月/年）" : "（月/日/年）"))));
+        h("option", { value: date }, date + (review.candidates.length === 1 ? "" : index === 0 ? "（日/月/年）" : "（月/日/年）"))));
     select.value = saved?.date || "";
     const cancel = saved ? button("取消", () => render(false)) : null;
     const confirm = button(saved ? "保存修改" : "确认日期", async () => {
@@ -2984,8 +3007,8 @@ function dateReviewCard(item) {
         review.confirmation = await api("/date-review/confirm", {
           id: review.id, date: select.value, revision: saved?.revision || 0, confirm: true,
         });
-        render(false);
-        actions.querySelector("button").focus();
+        viewDateReview();
+        $("#main").focus();
       } catch (error) {
         status.textContent = error.message;
         confirm.disabled = select.disabled = false;
