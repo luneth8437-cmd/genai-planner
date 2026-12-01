@@ -1,0 +1,12 @@
+{
+  "course_aliases": {
+    "IMG0001": ["IA", "Imaginary Algos"]
+  },
+  "task_type_aliases": {
+    "IMG0001": {
+      "exercise": "assignment",
+      "problem set": "assignment",
+      "übungsblatt": "assignment"
+    }
+  }
+}

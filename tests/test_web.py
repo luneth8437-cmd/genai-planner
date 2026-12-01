@@ -33,7 +33,7 @@ GOOD = {"host": f"127.0.0.1:{PORT}", "x-ui-token": TOKEN}
 TOOL_NAMES = ("list_courses", "list_activities", "list_files", "read_page", "download",
               "upcoming_deadlines", "grades", "assignments", "sync_course",
               "artemis_courses", "artemis_lectures", "artemis_download", "artemis_sync",
-              "artemis_exercise_repos")
+              "artemis_exercise_repos", "tumonline_calendar", "tumonline_courses", "tumonline_grades")
 
 
 def request(app, method, path, body=None, headers=GOOD):
@@ -103,6 +103,103 @@ class WebTest(unittest.TestCase):
     def post(self, path, body, headers=GOOD):
         status, _, raw = request(self.app, "POST", path, body, headers=headers)
         return status, json.loads(raw)
+
+    def test_source_deadline_conflict_can_be_confirmed_and_revised(self):
+        check = web.study_check
+        moodle = {"title": "Problem Set 07", "course_key": "IMG0001", "kind": "assignment",
+                  "url": "https://www.moodle.tum.de/mod/assign/view.php?id=123",
+                  "due_at": "2030-12-01T22:59:00+00:00"}
+        gmail = dict(moodle, title="Assignment 7", due_at="2030-12-02T22:59:00+00:00",
+                     url="https://mail.google.com/mail/#all/0000000000000001", raw_due="December 2, 23:59")
+        outlook = dict(moodle, title="Assignment 7", url="https://outlook.live.com/mail/0/inbox/id/ABC")
+        reports = [{"source": source, "ok": True, "items": [item]} for source, item in
+                   (("moodle:900001", moodle), ("gmail:watch-demo", gmail), ("outlook:watch-demo", outlook))]
+        check.update(self.planner_dir, reports, now="2030-11-29T00:00:00+00:00")
+        snapshot = self.planner_dir / check.STATE
+        before = snapshot.read_bytes()
+        path = "/api/date-review/confirm-source"
+
+        status, response = self.get("/api/date-review")
+        self.assertEqual(status, 200)
+        item = next(row for row in response["items"] if row["source"].startswith("moodle:"))
+        review = item["source_date_review"]
+        early, late = review["candidates"]
+        self.assertEqual(len(early["observations"]), 2)
+        self.assertEqual(late["observations"][0]["raw"], gmail["raw_due"])
+        self.assertTrue(item["requires_review"])
+        choice = {"id": review["id"], "candidate_id": late["id"], "revision": 0, "confirm": True}
+        self.assertEqual(self.post(path, choice, headers={"host": GOOD["host"]})[0], 403)
+        self.assertEqual(self.post(path, dict(choice, confirm=False))[0], 400)
+        self.assertEqual(self.post(path, dict(choice, candidate_id="unknown"))[0], 400)
+        code, first = self.post(path, choice)
+        self.assertEqual((code, first["at"], first["revision"]), (200, gmail["due_at"], 1))
+        self.assertEqual(self.post(path, choice), (200, first))
+
+        self.assertEqual(self.post(path, dict(choice, candidate_id=early["id"]))[0], 400)
+        code, second = self.post(path, dict(choice, candidate_id=early["id"], revision=1))
+        self.assertEqual((code, second["at"], second["revision"]), (200, moodle["due_at"], 2))
+        normalized = check.normalized_tasks(self.planner_dir, map_path=self.map_path)
+        self.assertEqual(normalized["review_count"], 0)
+        self.assertEqual({row["due_at"] for row in normalized["items"]}, {moodle["due_at"], gmail["due_at"]})
+        for row in normalized["items"]:
+            self.assertEqual(row["source_date_review"]["confirmation"], second)
+        self.assertEqual(snapshot.read_bytes(), before)
+
+        gmail["due_at"] = "2030-12-03T22:59:00+00:00"
+        check.update(self.planner_dir, [reports[1]], now="2030-11-30T00:00:00+00:00")
+        _, response = self.get("/api/date-review")
+        revised = response["items"][0]["source_date_review"]
+        self.assertNotEqual(revised["id"], review["id"])
+        self.assertIsNone(revised["confirmation"])
+        self.assertEqual(self.post(path, dict(choice, revision=2))[0], 400)
+        self.assertEqual(self.calls, [])
+
+    def test_date_review_saves_and_edits_locally(self):
+        check = web.study_check
+        path = FIXTURES / "normalization" / "date-review.json"
+        reports = json.loads(path.read_text(encoding="utf-8"))
+        check.update(self.planner_dir, reports)
+        snapshot = self.planner_dir / check.STATE
+        original = snapshot.read_bytes()
+
+        status, data = self.get("/api/date-review")
+        self.assertEqual(status, 200)
+        item, = data["items"]
+        review = item["date_review"]
+        self.assertTrue(item["requires_review"])
+        self.assertEqual(review["candidates"], ["2030-04-03", "2030-03-04"])
+        self.assertIsNone(review["confirmation"])
+
+        choice = {"id": review["id"], "date": "2030-04-03", "revision": 0, "confirm": True}
+        self.assertEqual(self.post("/api/date-review/confirm", choice, headers={"host": GOOD["host"]})[0], 403)
+        self.assertEqual(self.post("/api/date-review/confirm", dict(choice, confirm=False))[0], 400)
+        self.assertEqual(self.post("/api/date-review/confirm", dict(choice, date="2030-03-05"))[0], 400)
+        status, first = self.post("/api/date-review/confirm", choice)
+        self.assertEqual((status, first["revision"]), (200, 1))
+        self.assertEqual(self.post("/api/date-review/confirm", choice), (200, first))
+
+        edit = dict(choice, date="2030-03-04")
+        self.assertEqual(self.post("/api/date-review/confirm", edit)[0], 400)
+        status, revised = self.post("/api/date-review/confirm", dict(edit, revision=1))
+        self.assertEqual((status, revised["revision"]), (200, 2))
+
+        status, data = self.get("/api/date-review")
+        item, = data["items"]
+        self.assertEqual(item["date_review"]["confirmation"], revised)
+        self.assertFalse(item["requires_review"])
+        self.assertIsNone(item["due_at"])
+        self.assertEqual(item["times"]["due"]["raw"], "03/04/2030")
+        self.assertEqual(item["times"]["due"]["date"], "2030-03-04")
+        self.assertEqual(snapshot.read_bytes(), original)
+
+        reports[0]["items"][0]["raw_due"] = "05/06/2030"
+        check.update(self.planner_dir, reports)
+        _, data = self.get("/api/date-review")
+        updated, = data["items"]
+        self.assertIsNone(updated["date_review"]["confirmation"])
+        self.assertNotEqual(updated["date_review"]["id"], choice["id"])
+        self.assertEqual(self.post("/api/date-review/confirm", choice)[0], 400)
+        self.assertEqual(self.calls, [])
 
     # -- access control ------------------------------------------------------
 
@@ -259,6 +356,20 @@ class WebTest(unittest.TestCase):
             ("artemis_lectures", {"course": "901"}),
             ("list_files", {"url": "/mod/resource/view.php?id=1"}),
             ("read_page", {"url": "/mod/page/view.php?id=2"}),
+        ])
+
+    def test_tumonline_routes_require_local_auth_and_call_only_read_tools(self):
+        path = "/api/tumonline/calendar"
+        self.assertEqual(self.get(path, headers={"host": GOOD["host"]})[0], 403)
+        self.assertEqual(request(self.app, "POST", path, body={})[0], 405)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.get(path), (200, {"tool": "tumonline_calendar"}))
+        self.assertEqual(self.get("/api/tumonline/courses"), (200, {"tool": "tumonline_courses"}))
+        self.assertEqual(self.get("/api/tumonline/grades"), (200, {"tool": "tumonline_grades"}))
+        self.assertEqual(self.calls, [
+            ("tumonline_calendar", {"days_before": 7, "days_after": 120}),
+            ("tumonline_courses", {}),
+            ("tumonline_grades", {}),
         ])
 
     def test_bad_input_is_rejected_before_any_tool(self):

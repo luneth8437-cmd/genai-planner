@@ -1,0 +1,25 @@
+[
+  {
+    "source": "email",
+    "source_id": "demo-message-1",
+    "course": "IA",
+    "title": "IA Exercise #０７",
+    "published_at": "2030-11-24T09:00:00+01:00",
+    "due_at": "November 30, 11:59 PM"
+  },
+  {
+    "source": "moodle",
+    "source_id": 123,
+    "course_id": 900001,
+    "title": "Problem Set 07",
+    "due_at": "30.11.2030, 23:59"
+  },
+  {
+    "source": "announcement",
+    "source_id": "demo-announcement-1",
+    "course": "Imaginary Algorithms",
+    "title": "Übungsblatt 7",
+    "published_at": "2030-11-26",
+    "due_at": "December 2, 23:59"
+  }
+]

@@ -441,7 +441,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--paper-2);
   flex-wrap: wrap;
 }
-.seg button, .tabs button {
+.seg button, .tabs button, .tabs a {
   border: 1px solid transparent;
   background: transparent;
   color: var(--ink-2);
@@ -451,9 +451,10 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none;
 }
-.seg button:hover, .tabs button:hover { color: var(--ink); background: var(--paper); }
-.seg button.on, .tabs button.on {
+.seg button:hover, .tabs button:hover, .tabs a:hover { color: var(--ink); background: var(--paper); }
+.seg button.on, .tabs button.on, .tabs a.on {
   background: var(--cobalt);
   color: #fff;
   font-weight: 700;

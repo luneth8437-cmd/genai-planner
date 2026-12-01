@@ -51,6 +51,8 @@ import course_board
 import course_map
 import focus
 import planner
+import study_check
+from local_lock import DirectoryBusyError
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 ARTEMIS_PREFIX = "https://artemis.tum.de/"
@@ -257,6 +259,37 @@ class Api:
                 raise BadRequest(str(exc))
         return await run_in_threadpool(work)
 
+    async def date_review(self, request: Request):
+        def work():
+            try:
+                return study_check.tracked_dates(
+                    self.planner_dir, map_path=self.map_path if self.map_path.exists() else None)
+            except study_check.DateConfirmationError as exc:
+                raise BadRequest(str(exc))
+            except (OSError, ValueError, planner.PlanError):
+                raise BadRequest("无法读取日期待核对记录。")
+        return await run_in_threadpool(work)
+
+    async def confirm_date(self, request: Request):
+        return await self.save_date_review(request, study_check.confirm_normalized_date, "date")
+
+    async def confirm_source_date(self, request: Request):
+        return await self.save_date_review(request, study_check.confirm_source_date, "candidate_id")
+
+    async def save_date_review(self, request, confirm, field):
+        data = await self.body(request)
+        self.confirmed(data)
+
+        def work():
+            try:
+                return confirm(self.planner_dir, data.get("id"), data.get(field), data.get("revision"),
+                               map_path=self.map_path if self.map_path.exists() else None)
+            except (study_check.DateConfirmationError, DirectoryBusyError) as exc:
+                raise BadRequest(str(exc))
+            except (OSError, ValueError, planner.PlanError):
+                raise BadRequest("日期确认无法保存。")
+        return await run_in_threadpool(work)
+
     async def plan(self, request: Request):
         day = request.query_params.get("date") or None
         result = await self.planned(planner.view, day)
@@ -443,6 +476,15 @@ class Api:
         if not 1 <= days <= 366:
             raise BadRequest("days 必须在 1 到 366 之间。")
         return await self.call("upcoming_deadlines", days=days)
+
+    async def tumonline_calendar(self, request: Request):
+        return await self.call("tumonline_calendar", days_before=7, days_after=120)
+
+    async def tumonline_courses(self, request: Request):
+        return await self.call("tumonline_courses")
+
+    async def tumonline_grades(self, request: Request):
+        return await self.call("tumonline_grades")
 
     async def courses(self, request: Request):
         which = request.query_params.get("which", "inprogress")
@@ -740,6 +782,9 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/board/dismiss", _endpoint(api.board_dismiss), methods=["POST"]),
         Route("/api/board/point", _endpoint(api.board_point), methods=["POST"]),
         Route("/api/plan", _endpoint(api.plan)),
+        Route("/api/date-review", _endpoint(api.date_review)),
+        Route("/api/date-review/confirm", _endpoint(api.confirm_date), methods=["POST"]),
+        Route("/api/date-review/confirm-source", _endpoint(api.confirm_source_date), methods=["POST"]),
         Route("/api/progress", _endpoint(api.progress), methods=["POST"]),
         Route("/api/focus", _endpoint(api.focus_state)),
         Route("/api/focus/action", _endpoint(api.focus_action), methods=["POST"]),
@@ -757,6 +802,9 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/conflicts/ack", _endpoint(api.conflicts_ack), methods=["POST"]),
         Route("/api/conflicts/commute", _endpoint(api.conflicts_commute), methods=["POST"]),
         Route("/api/deadlines", _endpoint(api.deadlines)),
+        Route("/api/tumonline/calendar", _endpoint(api.tumonline_calendar)),
+        Route("/api/tumonline/courses", _endpoint(api.tumonline_courses)),
+        Route("/api/tumonline/grades", _endpoint(api.tumonline_grades)),
         Route("/api/courses", _endpoint(api.courses)),
         Route("/api/courses/{course:int}/activities", _endpoint(api.activities)),
         Route("/api/courses/{course:int}/assignments", _endpoint(api.assignments)),

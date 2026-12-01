@@ -189,6 +189,32 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(by_source['moodle:pages-1']['ok'])
 
 
+    def test_quick_collection_tracks_assignments_without_snapshots_or_forums(self):
+        from types import SimpleNamespace
+        entry = SimpleNamespace(completed=False, folder='INHN0002 Pretend', moodle_id=1,
+                                artemis_id=2, moodle_dest=None, artemis_dest=None)
+        calls = []
+        due = {'name': 'Assignment 7', 'due': '03/04/2030', 'available': True, 'fetched': True,
+               'url': 'https://www.moodle.tum.de/mod/assign/view.php?id=5'}
+
+        def tool(name, result):
+            def call(**kwargs):
+                calls.append(name)
+                return result
+            return call
+
+        functions = {'list_courses': tool('list_courses', [{'id': 1, 'name': 'Pretend'}]),
+                     'upcoming_deadlines': tool('upcoming_deadlines', []),
+                     'assignments': tool('assignments', [due])}
+        owner = SimpleNamespace(tool_functions=lambda: functions, _secrets=lambda: set())
+        with patch('course_map.load_course_map', return_value=[entry]):
+            result = check.collect(self.root, owner=owner, quick=True)
+        self.assertTrue(result['ok'])
+        self.assertEqual(calls, ['list_courses', 'upcoming_deadlines', 'assignments'])
+        self.assertFalse((self.root / '检查').exists())
+        item, = check.view(self.root)['items']
+        self.assertEqual(item['raw_due'], '03/04/2030')
+
     def test_failed_course_list_keeps_the_last_moodle_deadlines(self):
         # Codex review 2026-11-27: without the course list every calendar event was dropped and
         # an empty snapshot replaced the last good one.

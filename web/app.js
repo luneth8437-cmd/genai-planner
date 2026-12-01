@@ -104,7 +104,7 @@ async function api(path, body) {
     try { data = await response.json(); } catch (e) { throw new ApiError(outdated); }
     if (data && typeof data === "object" && !Array.isArray(data) && data.error) {
       let message = String(data.error);
-      if (/setup/i.test(message) && !/setup-tumonline/i.test(message)) {
+      if (!path.startsWith("/tumonline/") && /setup/i.test(message) && !/setup-tumonline/i.test(message)) {
         message += "\n→ 请先在命令行运行：python -I tum_moodle_auto.py setup，保存 TUM 账号和密码。";
       }
       throw new ApiError(message);
@@ -2941,6 +2941,215 @@ function boardPoints(row, changed) {
   return box;
 }
 
+const TUMONLINE_PORTAL = "https://campus.tum.de/tumonline/ee/ui/ca2/app/desktop/#/home?$ctx=lang=EN";
+
+function tumonlineTable(columns, rows) {
+  if (!rows.length) return empty("这项查询没有返回记录。");
+  return h("div", { class: "table-wrap" }, h("table", null,
+    h("thead", null, h("tr", null, columns.map(label => h("th", { scope: "col" }, label)))),
+    h("tbody", null, rows.map(row => h("tr", null, row.map(value => h("td", null, value ?? "—")))))));
+}
+
+function viewTumonline(section) {
+  const tabs = [["calendar", "课表与考试"], ["courses", "我的课程"], ["grades", "正式成绩"]];
+  const active = tabs.some(([key]) => key === section) ? section : "calendar";
+  const body = h("div", null);
+  const navigation = h("nav", { class: "tabs", "aria-label": "TUMonline 数据" },
+    tabs.map(([key, label]) => h("a", {
+      href: "#/tumonline/" + key, class: key === active ? "on" : null,
+      "aria-current": key === active ? "page" : null,
+    }, label)));
+  const instructions = h("details", { class: "card" }, h("summary", null, "首次连接 TUMonline"),
+    h("ol", null,
+      h("li", null, "在项目终端运行 ", h("code", null, "python -I -B tum_moodle_auto.py setup-tumonline"), "。"),
+      h("li", null, "登录 TUMonline，在头像菜单的「令牌管理」中激活 TUM Study Helper。"),
+      h("li", null, "勾选需要的日历、我的课程或成绩权限，回到此处点击刷新。")));
+  show(pageHead("TUMonline", "读取已授权的个人课表、课程与成绩。", null,
+    external(TUMONLINE_PORTAL, "打开 TUMonline 门户")), navigation, instructions,
+    button("刷新数据", refresh), body);
+
+  async function refresh() {
+    await load(body, async () => {
+      const data = await api("/tumonline/" + active);
+      if (active === "calendar") {
+        const rows = data.events.map(event => [
+          event.start, event.end, external(event.url, event.title || "打开课程") || event.title,
+          event.cancelled ? "已取消" : event.exam ? "考试" : event.appointment_type,
+          event.locations?.join(" · ") || null,
+        ]);
+        return [h("p", { class: "muted small" }, "时间为柏林当地时间。查看过去 7 天至未来 120 天的可用记录。"),
+          tumonlineTable(["开始", "结束", "事项", "类型", "地点"], rows)];
+      }
+      if (active === "courses") return tumonlineTable(["课程编号", "课程", "学期", "类型"],
+        data.map(course => [course.course_number, course.title, course.semester, course.type]));
+      return tumonlineTable(["日期", "课程", "成绩", "ECTS"],
+        data.map(grade => [grade.date, grade.title, grade.grade, grade.credits]));
+    });
+  }
+  refresh();
+}
+
+async function viewDateReview() {
+  const body = h("div", { class: "panel" }, "正在读取日期…");
+  show(pageHead("日期核对", "确认歧义日期或选择跨来源冲突中采用的截止时间。"), body);
+  let signature = null;
+  async function refresh() {
+    try {
+      if (!body.isConnected) return;
+      if (body.contains(document.activeElement) && document.activeElement.matches("select")) return;
+      const { items, sources } = await api("/date-review");
+      if (!body.isConnected || (body.contains(document.activeElement) && document.activeElement.matches("select"))) return;
+      const next = JSON.stringify({ items, sources });
+      if (next === signature) return;
+      signature = next;
+      const sourceStatus = (sources || []).map(source => h("p", { class: "muted small" },
+        source.name + " · " + (source.ok ? "上次检查 " + boardWhen(source.checked_at)
+          : "最近检查失败" + (source.last_success ? " · 上次成功 " + boardWhen(source.last_success) : ""))));
+      const displayed = new Set();
+      const cards = [];
+      const preferred = [...items].sort((a, b) => Number(b.source.startsWith("moodle:")) - Number(a.source.startsWith("moodle:")));
+      for (const item of preferred) {
+        const conflict = item.source_date_review;
+        if (conflict && displayed.has(conflict.id)) {
+          if (item.date_review) cards.push(dateReviewCard(item));
+        } else {
+          if (conflict) displayed.add(conflict.id);
+          cards.push(dateReviewCard(item, conflict));
+        }
+      }
+      body.replaceChildren(...sourceStatus, ...(cards.length ? cards
+        : [empty("当前没有已导入的邮件日期或待核对的截止日期。")]));
+    } catch (error) {
+      if (!signature) body.replaceChildren(notice(error.message));
+    } finally {
+      if (body.isConnected) setTimeout(refresh, 30000);
+    }
+  }
+  await refresh();
+}
+
+const sourceDeadlineFormat = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+});
+
+function sourceDeadline(candidate) {
+  return candidate.at ? sourceDeadlineFormat.format(new Date(candidate.at)) + " · 柏林"
+    : candidate.date + "（无具体时刻）";
+}
+
+function sourceDateConflict(review) {
+  const panel = h("section", { class: "board-section" }, h("h4", null, "确认采用的截止时间"));
+  const label = { moodle: "Moodle", gmail: "Gmail", outlook: "Outlook", artemis: "Artemis", tumonline: "TUMonline" };
+  const names = candidate => [...new Set(candidate.observations.map(row => {
+    const key = row.source.split(":", 1)[0];
+    return label[key] || key;
+  }))].join(" / ");
+  const sources = h("ul", null, review.candidates.map(candidate => h("li", null,
+    h("strong", null, sourceDeadline(candidate)), " · ", names(candidate),
+    h("ul", null, candidate.observations.map(row =>
+      h("li", { class: "muted small" }, external(row.url, row.title) || row.title, " · ", row.raw))))));
+  const controls = h("div");
+  panel.append(sources, controls);
+
+  function render(editing) {
+    const saved = review.confirmation;
+    if (saved && !editing) {
+      controls.replaceChildren(h("p", { role: "status" }, "已采用 · " + sourceDeadline(saved)),
+        button("修改采用时间", () => render(true)));
+      return;
+    }
+    const select = h("select", null, h("option", { value: "" }, "请选择时间"),
+      review.candidates.map(candidate => h("option", { value: candidate.id },
+        sourceDeadline(candidate) + " · " + names(candidate))));
+    select.value = saved?.candidate_id || "";
+    const status = h("p", { role: "status", class: "small" });
+    const cancel = saved ? button("取消", () => render(false)) : null;
+    const save = button(saved ? "保存采用时间" : "确认采用时间", async () => {
+      save.disabled = select.disabled = true;
+      if (cancel) cancel.disabled = true;
+      try {
+        review.confirmation = await api("/date-review/confirm-source", {
+          id: review.id, candidate_id: select.value, revision: saved?.revision || 0, confirm: true,
+        });
+        viewDateReview();
+        $("#main").focus();
+      } catch (error) {
+        status.textContent = error.message;
+        save.disabled = select.disabled = false;
+        if (cancel) cancel.disabled = false;
+      }
+    }, "btn primary");
+    save.disabled = !select.value;
+    select.addEventListener("change", () => { save.disabled = !select.value; });
+    controls.replaceChildren(h("label", null, "采用的截止时间 ", select), " ", save,
+      ...(cancel ? [" ", cancel] : []), status);
+    if (saved) select.focus();
+  }
+  render(false);
+  return panel;
+}
+
+function dateReviewCard(item, conflict) {
+  const review = item.date_review;
+  const sourceLabels = { gmail: "Gmail 原邮件", outlook: "Outlook 原邮件" };
+  const sourceName = sourceLabels[item.source.split(":", 1)[0]] || item.source;
+  const source = external(item.url, sourceName) || sourceName;
+  const due = item.times.due;
+  const match = item.moodle_match;
+  const status = h("p", { class: "small", role: "status" });
+  const actions = h("div");
+  const card = h("section", { class: "board-section" },
+    h("h3", null, item.title),
+    h("p", { class: "muted small" }, item.course || item.course_key || "课程待核对", " · ", source),
+    h("p", null, "原始截止日期 ", h("code", null, item.times.due.raw)),
+    match && !conflict ? h("p", { class: "small" }, external(match.url, "可能对应的 Moodle 截止时间"), " · ", boardWhen(match.due_at),
+      match.different ? chip("与邮件日期不同", "warn") : null) : null,
+    status, actions, conflict ? sourceDateConflict(conflict) : null);
+  if (!review) {
+    status.textContent = item.due_at ? "归一化截止时间 · " + boardWhen(item.due_at)
+      : due.date ? "归一化日期 · " + due.date : "具体时间待核对";
+    return card;
+  }
+
+  function render(editing = !review.confirmation) {
+    const saved = review.confirmation;
+    status.textContent = saved ? "已确认日期 · " + saved.date
+      : review.reason === "year_inferred" ? "待核对 · 年份由邮件时间推断" : "待核对";
+    if (!editing) {
+      actions.replaceChildren(button("修改日期", () => render(true)));
+      return;
+    }
+    const select = h("select", null, h("option", { value: "" }, "请选择日期"),
+      review.candidates.map((date, index) =>
+        h("option", { value: date }, date + (review.candidates.length === 1 ? "" : index === 0 ? "（日/月/年）" : "（月/日/年）"))));
+    select.value = saved?.date || "";
+    const cancel = saved ? button("取消", () => render(false)) : null;
+    const confirm = button(saved ? "保存修改" : "确认日期", async () => {
+      confirm.disabled = select.disabled = true;
+      if (cancel) cancel.disabled = true;
+      try {
+        review.confirmation = await api("/date-review/confirm", {
+          id: review.id, date: select.value, revision: saved?.revision || 0, confirm: true,
+        });
+        viewDateReview();
+        $("#main").focus();
+      } catch (error) {
+        status.textContent = error.message;
+        confirm.disabled = select.disabled = false;
+        if (cancel) cancel.disabled = false;
+      }
+    }, "btn primary");
+    confirm.disabled = !select.value;
+    select.addEventListener("change", () => { confirm.disabled = !select.value; });
+    actions.replaceChildren(h("label", null, "日期解释 ", select), " ", confirm, ...(cancel ? [" ", cancel] : []));
+    if (saved) select.focus();
+  }
+
+  render();
+  return card;
+}
+
 // ---------------------------------------------------------------- page: conflicts & changes
 
 const CONFLICT_RULES = {
@@ -3212,6 +3421,8 @@ function route() {
   else if (page === "artemis") viewExercises(/^\d+$/.test(arg || "") ? Number(arg) : null);
   else if (page === "conflicts") viewConflicts();
   else if (page === "sync") viewSync();
+  else if (page === "date-review") viewDateReview();
+  else if (page === "tumonline") viewTumonline(arg);
   else viewBoard();
   $("#main").focus();
 }

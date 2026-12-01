@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit, urlunsplit
 
@@ -20,10 +20,21 @@ import planner
 from local_lock import directory_lock
 
 STATE = '检查记录.json'
+DATE_CONFIRMATIONS = '归一化日期确认.json'
+SOURCE_DATE_CONFIRMATIONS = '跨来源截止时间确认.json'
+
+
+class DateConfirmationError(ValueError):
+    """A user-facing problem saving or applying a date confirmation."""
+
 HOSTS = {'www.moodle.tum.de', 'artemis.tum.de', 'campus.tum.de'}
-SOURCE = re.compile(r'(moodle|artemis|tumonline|gmail):[\w-]+')
+SOURCE = re.compile(r'(moodle|artemis|tumonline|gmail|outlook):[\w-]+')
+MAIL_NAMES = {'gmail': 'Gmail', 'outlook': 'Outlook'}
+OUTLOOK_HOSTS = {'outlook.office.com', 'outlook.office365.com', 'outlook.live.com'}
+OUTLOOK_ITEM = re.compile(r'[a-zA-Z0-9+/=_-]{1,1200}')
+OUTLOOK_PATH = re.compile(r'(/mail/(?:[0-9]+/)?(?:deeplink/read|inbox/id|id))/([^/]+)/?')
 # Only the thread part of a Gmail link is kept; `authuser=` would store the account address.
-GMAIL_FRAGMENT = re.compile(r'(?:all|inbox)/(thread-f:\d+)(?:\|msg-f:\d+)?|(?:all|inbox)/([0-9a-f]{16})')
+GMAIL_FRAGMENT = re.compile(r'(?:all|inbox)/(thread-f:\d+)(?:\|msg-f:\d+)?|(?:all|inbox)/([0-9a-f]{16,32})')
 PRIVATE = re.compile(r'cookie|sesskey|password|secret|token|jwt|saml|authorization|session_code|client_data', re.I)
 
 
@@ -36,8 +47,26 @@ def stamp(value=None):
     return value.astimezone(timezone.utc).isoformat(timespec='seconds')
 
 
+def _outlook_url(p):
+    from urllib.parse import quote, urlencode
+    if (p.scheme != 'https' or p.hostname not in OUTLOOK_HOSTS or p.port not in (None, 443)
+            or p.username or p.password or p.fragment):
+        raise ValueError('Outlook 邮件链接不符合站点限制。')
+    if p.path in ('/owa', '/owa/'):
+        ids = [value for key, value in parse_qsl(p.query) if key.casefold() == 'itemid']
+        if len(ids) == 1 and OUTLOOK_ITEM.fullmatch(ids[0]):
+            query = urlencode({'ItemID': ids[0], 'exvsurl': 1, 'viewmodel': 'ReadMessageItem'})
+            return urlunsplit(('https', p.hostname, '/owa/', query, ''))
+    match = OUTLOOK_PATH.fullmatch(p.path)
+    if match and OUTLOOK_ITEM.fullmatch(item_id := unquote(match[2])):
+        return f'https://{p.hostname}{match[1]}/{quote(item_id, safe="")}'
+    raise ValueError('Outlook 邮件链接格式无效。')
+
+
 def url(value, source=''):
     p = urlsplit(value)
+    if source.startswith('outlook:'):
+        return _outlook_url(p)
     if source.startswith('gmail:') and p.hostname == 'mail.google.com':
         match = GMAIL_FRAGMENT.fullmatch(p.fragment)
         if (p.scheme != 'https' or p.port not in (None, 443) or p.username or p.password
@@ -73,6 +102,12 @@ def normalize(item, source):
     for key in ('details', 'raw_due', 'merge_key', 'grade'):
         if result[key] is not None and not isinstance(result[key], str):
             raise ValueError('检查说明和成绩须为原始文字。')
+    if source.partition(':')[0] in MAIL_NAMES and item.get('source_id') is not None:
+        if not isinstance(item['source_id'], str) or not re.fullmatch(r'[a-f0-9]{16,32}', item['source_id']):
+            raise ValueError('邮件来源编号无效。')
+        result['source_id'] = item['source_id']
+    if item.get('published_at') is not None:
+        result['published_at'] = stamp(item['published_at'])
     if source.startswith('tumonline:') and not result.get('merge_key'):
         raise ValueError('TUMonline 列表中的事项须提供稳定 merge_key，以免同页不同考试或成绩合并。')
     planner.assert_safe_data(result)
@@ -80,7 +115,11 @@ def normalize(item, source):
         raise ValueError('单条检查记录过长。')
     result['source'] = source
     # Same Moodle activity from the calendar and assignment page is one item.
-    result['key'] = digest([result['course_key'], result['merge_key'] or result['url'], result['kind']])
+    identity = result['merge_key'] or result.get('source_id') or result['url']
+    key_parts = [result['course_key'], identity, result['kind']]
+    if source.startswith('outlook:'):
+        key_parts.append(source)
+    result['key'] = digest(key_parts)
     return result
 
 
@@ -123,7 +162,6 @@ def _observation_rank(item):
     title, url and date (all dates are still compared for `conflict`)."""
     official = item['kind'] in ('exam', 'registration', 'withdrawal', 'grade', 'schedule')
     tumonline = item['source'].startswith('tumonline:')
-    mail = item['source'].startswith('gmail:')
     # TODO(human): decide where a `gmail:` observation ranks against the platform ones.
     # Exact dates beat unknown dates; the platform owns its own activities.
     return (not bool(item.get('due_at')), not tumonline if official else tumonline, item['source'])
@@ -166,7 +204,7 @@ def update(root, reports, *, now=None):
                 if not isinstance(report.get('items'), list):
                     raise ValueError('成功来源必须提供事项列表。')
                 items = [normalize(i, name) for i in report['items']]
-                if name.startswith('gmail:'):
+                if name.partition(':')[0] in MAIL_NAMES:
                     items = _keep_mail_items(previous['items'], items, checked)
                 current.update(items=items, last_success=checked)
             planner.assert_safe_data(current)
@@ -232,11 +270,12 @@ def update(root, reports, *, now=None):
 def _keep_mail_items(previous, items, checked):
     """Mail is searched over a short window, so a snapshot only adds or corrects items.
 
-    Earlier mail items stay until their own date has passed; a resubmitted item with
-    the same key replaces the old one. Undated items are not carried: their `new`
-    alert has already been queued and they never cross a deadline threshold.
+    Recent observations stay visible for review. Older entries with a future
+    exact deadline stay until that deadline, and a resubmitted key replaces its old value.
     """
-    merged = {i['key']: i for i in previous if i.get('due_at') and i['due_at'] >= checked}
+    recent = stamp(datetime.fromisoformat(checked) - timedelta(days=14))
+    merged = {i['key']: i for i in previous if (i.get('due_at') or '') >= checked
+              or (i.get('published_at') or '') >= recent}
     merged.update((i['key'], i) for i in items)
     return list(merged.values())
 
@@ -254,6 +293,243 @@ def view(root):
             for name, s in data['sources'].items()],
             'items': sorted(grouped(data).values(), key=lambda i: (i.get('due_at') or '9999', i['title'])),
             'alerts': list(data['outbox'].values())}
+
+
+def _normalized_observations(root, *, map_path=None, payload=None, rules=None):
+    """Normalize saved check observations or a batch from an upstream extractor."""
+    from course_map import DEFAULT_MAP, load_course_map
+    from task_normalization import TaskNormalizer
+
+    if rules is None:
+        rules = {}
+    if not isinstance(rules, dict) or rules.keys() - {'course_aliases', 'task_type_aliases'}:
+        raise ValueError('归一化规则格式无效。')
+    path = map_path or DEFAULT_MAP
+    courses = load_course_map(path) if map_path is not None or path.is_file() else []
+    normalizer = TaskNormalizer(courses, **rules)
+
+    if payload is None:
+        payload = [dict(item, source=source) for source, snapshot in read(root)['sources'].items()
+                   for item in snapshot['items']]
+    elif isinstance(payload, dict) and isinstance(payload.get('events'), list):
+        # Output of the existing TUMonline calendar tool. The link (when present)
+        # points to the course, so the event id is kept separately.
+        payload = [
+            {'source': 'tumonline:calendar', 'source_id': event.get('id'),
+             'title': event.get('title'), 'module_code': event.get('module_code'),
+             'kind': 'exam' if event.get('exam') else 'schedule', 'url': event.get('url'),
+             'start_at': event.get('start'), 'end_at': event.get('end'),
+             'cancelled': event.get('cancelled'), 'location': event.get('locations')}
+            for event in payload['events']
+        ]
+
+    if not isinstance(payload, list) or any(not isinstance(record, dict) for record in payload):
+        raise ValueError('请输入归一化记录数组或 TUMonline 日历 JSON。')
+    items = []
+    for record in payload:
+        item = normalizer.normalize(record)
+        if item['url']:
+            item['url'] = url(item['url'], item['source'])
+        planner.assert_safe_data(item)
+        items.append(item)
+    return items
+
+
+def _date_review_id(item):
+    # Bind a decision to the source and exact evidence. A changed source date
+    # gets a fresh review even if the platform reuses the activity ID.
+    parts = [item[k] for k in ('source', 'source_id', 'url', 'title', 'raw_course')]
+    parts.append(item['times']['due']['raw'])
+    if item['times']['published']['raw']:
+        parts.append(item['times']['published']['raw'])
+    return digest(parts)
+
+
+def _date_confirmations(path, *, field='date'):
+    if path is None:
+        return {}
+    try:
+        state = json.loads(path.read_text(encoding='utf-8'))
+        if (not isinstance(state, dict) or state.get('version') != 1
+                or not isinstance(state.get('choices'), dict)):
+            raise ValueError
+        choices = state['choices']
+        for review_id, choice in choices.items():
+            if (not re.fullmatch(r'[a-f0-9]{24}', review_id) or not isinstance(choice, dict)
+                    or set(choice) != {field, 'revision', 'confirmed_at'}
+                    or not isinstance(choice[field], str)
+                    or (planner.valid_date(choice[field]) != choice[field] if field == 'date'
+                        else not re.fullmatch(r'[a-f0-9]{24}', choice[field]))
+                    or type(choice['revision']) is not int or choice['revision'] < 1
+                    or not isinstance(choice['confirmed_at'], str)
+                    or stamp(choice['confirmed_at']) != choice['confirmed_at']):
+                raise ValueError
+        return choices
+    except FileNotFoundError:
+        return {}
+    except (ValueError, OSError, TypeError, planner.PlanError):
+        raise DateConfirmationError('日期确认文件无法读取，已有确认记录已保留。') from None
+
+
+def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
+    """Read normalized observations with any previously confirmed date interpretations."""
+    items = _normalized_observations(root, map_path=map_path, payload=payload, rules=rules)
+    choices = _date_confirmations(Path(root) / DATE_CONFIRMATIONS if root is not None else None)
+    for item in items:
+        due = item['times']['due']
+        if due['issue'] not in ('ambiguous_date', 'year_inferred'):
+            continue
+        candidates = due.get('candidates') or [due['date']]
+        review_id = _date_review_id(item)
+        saved = choices.get(review_id)
+        if saved and saved['date'] not in candidates:
+            raise DateConfirmationError('已保存的日期不在当前候选中，请核对日期确认文件。')
+        item['date_review'] = {'id': review_id, 'candidates': candidates,
+                               'confirmation': saved, 'reason': due['issue']}
+        if saved:
+            due.update(date=saved['date'], precision=due['precision'] or 'date', issue=None)
+            item['due_at'] = due['at']
+            item['issues'].pop('due', None)
+            item['requires_review'] = bool(item['issues'])
+        elif item['source'].startswith(('gmail:watch-', 'outlook:watch-')):
+            item['due_at'] = None
+    source_path = Path(root) / SOURCE_DATE_CONFIRMATIONS if root is not None else None
+    _attach_source_date_reviews(items, _date_confirmations(source_path, field='candidate_id'))
+    return {'schema_version': 1, 'items': items,
+            'review_count': sum(item['requires_review'] for item in items)}
+
+
+def _task_identity(item):
+    return item['semester'], item['course_key'], item['task_type'], item['task_number']
+
+
+def _attach_source_date_reviews(items, choices):
+    groups = {}
+    for item in items:
+        semester, course, kind, number = _task_identity(item)
+        if semester and course and kind != 'unknown' and number is not None:
+            groups.setdefault((semester, course, kind, number), []).append(item)
+
+    for identity, records in groups.items():
+        moodle_urls = {item['url'] for item in records if item['source'].startswith('moodle:')}
+        if len(moodle_urls) > 1:
+            continue  # The same number may mean different assignments in the same course.
+        candidates = {}
+        evidence = set()
+        providers = set()
+        for item in records:
+            due = item['times']['due']
+            observation = {'source': item['source'], 'source_id': item['source_id'],
+                           'title': item['title'], 'url': item['url'], 'raw': item['raw_due'] or due['raw']}
+            evidence.add(digest([observation, due['date'], due['at'], due['issue']]))
+            if due['issue'] or not (due['at'] or due['date']):
+                continue
+            providers.add(item['source'].partition(':')[0])
+            candidate_id = digest([due['date'], due['at']])
+            candidate = candidates.setdefault(candidate_id, {
+                'id': candidate_id, 'date': due['date'], 'at': due['at'], 'observations': [],
+            })
+            if observation not in candidate['observations']:
+                candidate['observations'].append(observation)
+        exact = {candidate['at'] for candidate in candidates.values() if candidate['at']}
+        days = {candidate['date'] for candidate in candidates.values()}
+        if len(providers) < 2 or (len(exact) < 2 and len(days) < 2):
+            continue
+        review_id = digest([identity, sorted(evidence)])
+        saved = choices.get(review_id)
+        if saved and saved['candidate_id'] not in candidates:
+            raise DateConfirmationError('已保存的采用时间不在当前候选中。')
+        options = sorted(candidates.values(), key=lambda c: (c['date'], c['at'] or ''))
+        review = {'id': review_id, 'candidates': options,
+                  'confirmation': dict(saved, date=candidates[saved['candidate_id']]['date'],
+                                       at=candidates[saved['candidate_id']]['at']) if saved else None}
+        for item in records:
+            item['source_date_review'] = review
+            item['requires_review'] = item['requires_review'] or saved is None
+
+
+def confirm_source_date(root, review_id, candidate_id, revision, *, map_path=None):
+    """Confirm which deadline a group of observations should use, without rewriting the sources."""
+    if (not isinstance(review_id, str) or not re.fullmatch(r'[a-f0-9]{24}', review_id)
+            or not isinstance(candidate_id, str) or type(revision) is not int or revision < 0):
+        raise DateConfirmationError('截止时间核对编号或版本无效。')
+    path = Path(root) / SOURCE_DATE_CONFIRMATIONS
+    with directory_lock(path):
+        result = normalized_tasks(root, map_path=map_path)
+        review = next((item['source_date_review'] for item in result['items']
+                       if item.get('source_date_review', {}).get('id') == review_id), None)
+        if review is None:
+            raise DateConfirmationError('来源记录可能已变更，请刷新后重新核对。')
+        candidate = next((item for item in review['candidates'] if item['id'] == candidate_id), None)
+        if candidate is None:
+            raise DateConfirmationError('请选择该组来源中的一个候选截止时间。')
+        previous = review['confirmation']
+        if previous and previous['candidate_id'] == candidate_id:
+            return previous
+        current = previous['revision'] if previous else 0
+        if revision != current:
+            raise DateConfirmationError('采用时间已变更，请刷新后再修改。')
+        saved = {'candidate_id': candidate_id, 'revision': current + 1, 'confirmed_at': stamp()}
+        choices = _date_confirmations(path, field='candidate_id')
+        choices[review_id] = saved
+        planner._write_json(path, {'version': 1, 'choices': choices})
+        return dict(saved, date=candidate['date'], at=candidate['at'])
+
+
+def tracked_dates(root, *, map_path=None):
+    result = normalized_tasks(root, map_path=map_path)
+    moodle = {}
+    for item in result['items']:
+        if (item['source'].startswith('moodle:') and item['course_key']
+                and item['task_number'] is not None and item['due_at']):
+            identity = _task_identity(item)
+            moodle.setdefault(identity, {})[item['url']] = item['due_at']
+    items = []
+    for item in result['items']:
+        mail = item['source'].startswith(('gmail:watch-', 'outlook:watch-'))
+        if not mail and 'date_review' not in item and 'source_date_review' not in item:
+            continue
+        identity = _task_identity(item)
+        matches = moodle.get(identity, {})
+        if mail and len(matches) == 1:
+            url, due = next(iter(matches.items()))
+            item['moodle_match'] = {'url': url, 'due_at': due,
+                                    'different': bool(item['due_at'] and item['due_at'] != due)}
+        items.append(item)
+    sources = [{'name': MAIL_NAMES.get(name.partition(':')[0], 'Moodle'),
+                'ok': snapshot.get('ok'), 'checked_at': snapshot.get('checked_at'),
+                'last_success': snapshot.get('last_success')}
+               for name, snapshot in read(root)['sources'].items()
+               if name.startswith(('gmail:watch-', 'outlook:watch-')) or name == 'moodle:deadlines']
+    return {'items': sorted(items, key=lambda item: (not item['requires_review'],
+                       not bool(item.get('moodle_match', {}).get('different')))),
+            'sources': sources}
+
+def confirm_normalized_date(root, review_id, date, revision, *, map_path=None, payload=None, rules=None):
+    """Save or revise an explicit choice for a source date."""
+    if (not isinstance(review_id, str) or not re.fullmatch(r'[a-f0-9]{24}', review_id)
+            or type(revision) is not int or revision < 0):
+        raise DateConfirmationError('日期核对编号或版本无效。')
+    path = Path(root) / DATE_CONFIRMATIONS
+    with directory_lock(path):
+        result = normalized_tasks(root, map_path=map_path, payload=payload, rules=rules)
+        review = next((item['date_review'] for item in result['items']
+                       if item.get('date_review', {}).get('id') == review_id), None)
+        if review is None:
+            raise DateConfirmationError('找不到该日期记录，可能是原始信息已变更，请重新加载。')
+        if date not in review['candidates']:
+            raise DateConfirmationError('请选择原始日期的一个候选解释。')
+        previous = review['confirmation']
+        current_revision = previous['revision'] if previous else 0
+        if previous and previous['date'] == date:
+            return previous
+        if revision != current_revision:
+            raise DateConfirmationError('确认结果已变更，请重新加载后再修改。')
+        new = {'date': date, 'revision': current_revision + 1, 'confirmed_at': stamp()}
+        choices = _date_confirmations(path)
+        choices[review_id] = new
+        planner._write_json(path, {'version': 1, 'choices': choices})
+        return new
 
 
 def acknowledge(root, ids, *, now=None):
@@ -336,7 +612,7 @@ def _collect_artemis_forum(call, run, course_id, course_key):
                       'error': '部分 Artemis 频道读取失败；保留上次成功记录，不能视为没有公告。'}
 
 
-def collect(root, map_path=None, *, sync=False, owner=None):
+def collect(root, map_path=None, *, sync=False, owner=None, quick=False):
     """Collect through exactly the guarded functions used by the UI and MCP."""
     from course_map import load_course_map, DEFAULT_MAP
     from tum_moodle_auto import TumMcpServer
@@ -364,7 +640,8 @@ def collect(root, map_path=None, *, sync=False, owner=None):
                 if str(course.get('id')) == str(entry.moodle_id):
                     name_to_entry[course.get('name')] = entry
         deadlines = call('upcoming_deadlines', days=21)
-        planner._write_json(run / 'deadlines.json', deadlines)
+        if not quick:
+            planner._write_json(run / 'deadlines.json', deadlines)
         # Events but none of their courses in the list: the list came back empty or incomplete.
         # (One stray course, e.g. a hidden one, is tolerated; listed courses outside the map
         # are simply not tracked.)
@@ -390,7 +667,7 @@ def collect(root, map_path=None, *, sync=False, owner=None):
         key = entry.folder.split()[0]
         for source, course_id, dest in (('moodle', entry.moodle_id, entry.moodle_dest),
                                         ('artemis', entry.artemis_id, entry.artemis_dest)):
-            if course_id is None:
+            if course_id is None or (quick and source != 'moodle'):
                 continue
             prefix = f'{source}-{course_id}'
             if sync:
@@ -419,13 +696,16 @@ def collect(root, map_path=None, *, sync=False, owner=None):
                               'details': f"提交：{r.get('submission')}；评分：{r.get('grading')}。" +
                               ' '.join(f"{s.get('label')}: {s.get('value')}" for s in r.get('status_rows', [])[:6])}
                              for r in rows if r.get('url')]
-                planner._write_json(run / f'{prefix}-tasks.json', rows)
+                if not quick:
+                    planner._write_json(run / f'{prefix}-tasks.json', rows)
                 partial = source == 'moodle' and any(r.get('available') and not r.get('fetched') for r in rows)
                 reports.append({'source': f'{source}:{course_id}', 'ok': not partial, 'items': items,
                                 'error': '部分 Moodle 作业页面读取失败，保留上次成功事项。'})
             except Exception:
                 reports.append({'source': f'{source}:{course_id}', 'ok': False,
                                 'error': '课程任务或主页读取失败；保留上次成功记录。'})
+            if quick:
+                continue
             if source == 'artemis':
                 snapshot, report = _collect_artemis_forum(call, run, course_id, key)
                 pages.append(snapshot)
@@ -470,6 +750,8 @@ def collect(root, map_path=None, *, sync=False, owner=None):
     receipt = {'ok': all(r['ok'] for r in reports) and all(not r.get('error') and not (r.get('failed') or {}).get('count')
                for r in receipts), 'run_dir': str(run), 'sources': result['sources'], 'sync': receipts,
                'pages': pages, 'alert_count': len(result['alerts']), 'item_count': len(result['items'])}
+    if quick:
+        return {k: receipt[k] for k in ('ok', 'alert_count', 'item_count')}
     planner._write_json(run / 'receipt.json', receipt)
     # 漏录检查: dates the new snapshots mention that the record lacks; the task checks each one.
     try:
@@ -481,6 +763,46 @@ def collect(root, map_path=None, *, sync=False, owner=None):
     return receipt
 
 
+def watch(root, map_path=None, *, gmail=False, outlook=False, interval=300, once=False):
+    import time
+    from course_map import DEFAULT_MAP, load_course_map
+    from local_lock import DirectoryBusyError
+    from tum_moodle_auto import TumMcpServer
+    if interval < 60:
+        raise ValueError('检查间隔至少 60 秒。')
+    mail_providers = {}
+    if gmail:
+        from gmail_sync import Gmail
+        mail_providers['gmail'] = Gmail
+    if outlook:
+        from outlook_sync import Outlook
+        mail_providers['outlook'] = Outlook
+    if mail_providers:
+        from mail_sync import MailSyncError, collect as collect_mail
+    mail_clients = {}
+    owner = TumMcpServer()
+    with directory_lock(Path(root) / '自动检查'):
+        while True:
+            reports = {}
+            try:
+                reports['moodle'] = collect(root, map_path, quick=True, owner=owner)
+            except (ValueError, OSError, planner.PlanError, DirectoryBusyError):
+                reports['moodle'] = {'ok': False}
+            for name, provider in mail_providers.items():
+                try:
+                    if name not in mail_clients:
+                        mail_clients[name] = provider.configured()
+                    reports[name] = collect_mail(root, mail_clients[name], load_course_map(map_path or DEFAULT_MAP))
+                except MailSyncError as exc:
+                    reports[name] = {'ok': False, 'error': str(exc)}
+                except (ValueError, OSError, planner.PlanError, DirectoryBusyError):
+                    reports[name] = {'ok': False}
+            print(json.dumps({'checked_at': stamp(), 'sources': reports}, ensure_ascii=False), flush=True)
+            if once:
+                return int(not all(report['ok'] for report in reports.values()))
+            time.sleep(interval)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description='课程检查、已有工具同步和本地提醒记录')
     parser.add_argument('--root', type=Path, default=planner.DEFAULT_DIR)
@@ -488,9 +810,34 @@ def main(argv=None):
     p = commands.add_parser('collect')
     p.add_argument('--map', type=Path)
     p.add_argument('--sync', action='store_true')
+    p = commands.add_parser('gmail-setup', help='连接 Gmail 只读采集')
+    p.add_argument('--client', type=Path, required=True)
+    p.add_argument('--label', default='TUM-Planner')
+    p = commands.add_parser('outlook-setup', help='连接 Outlook 只读采集')
+    p.add_argument('--client-id', required=True, help='Microsoft Entra 应用客户端 ID')
+    p.add_argument('--tenant', default='common')
+    p.add_argument('--folder', default='TUM-Planner')
+    p = commands.add_parser('watch', help='定期采集 Moodle 和已授权的邮箱')
+    p.add_argument('--map', type=Path)
+    p.add_argument('--gmail', action='store_true')
+    p.add_argument('--outlook', action='store_true')
+    p.add_argument('--interval', type=int, default=300, help='两轮之间的秒数（至少 60）')
+    p.add_argument('--once', action='store_true')
     p = commands.add_parser('ingest', help='导入浏览器或页面核验后的规范化事项')
     p.add_argument('--input', type=Path, required=True)
     commands.add_parser('view')
+    for name, help_text in (
+        ('normalize', '只读输出归一化的来源记录（JSON）'),
+        ('confirm-date', '确认或修改歧义日期的解释'),
+    ):
+        p = commands.add_parser(name, help=help_text)
+        p.add_argument('--input', type=Path, help='上游记录数组或 TUMonline 日历 JSON，默认读取已保存的检查记录')
+        p.add_argument('--map', type=Path, help='课程对照表')
+        p.add_argument('--rules', type=Path, help='课程别名及课程专用任务类型映射（JSON）')
+        if name == 'confirm-date':
+            p.add_argument('id', help='normalize 输出中的 date_review.id')
+            p.add_argument('date', help='选定的 YYYY-MM-DD 日期')
+            p.add_argument('--revision', type=int, default=0, help='首次确认用 0，修改时传当前版本')
     p = commands.add_parser('ack', help='仅在已向用户报告后确认提醒编号')
     p.add_argument('ids', nargs='+')
     commands.add_parser('audit', help='漏录检查：最新快照里提到、检查记录里没有的考核日期（只读）')
@@ -502,8 +849,45 @@ def main(argv=None):
     try:
         if args.command == 'collect':
             result = collect(args.root, args.map, sync=args.sync)
+        elif args.command == 'gmail-setup':
+            from gmail_sync import GmailError, authorize
+            try:
+                result = authorize(args.client, args.label)
+            except GmailError as exc:
+                print(json.dumps({'error': str(exc)}, ensure_ascii=False))
+                return 1
+        elif args.command == 'outlook-setup':
+            from outlook_sync import MailSyncError, authorize
+            try:
+                result = authorize(args.client_id, args.tenant, args.folder)
+            except MailSyncError as exc:
+                print(json.dumps({'error': str(exc)}, ensure_ascii=False))
+                return 1
+        elif args.command == 'watch':
+            return watch(args.root, args.map, gmail=args.gmail, outlook=args.outlook,
+                         interval=args.interval, once=args.once)
         elif args.command == 'ingest':
             result = update(args.root, json.loads(args.input.read_text(encoding='utf-8')))
+        elif args.command in ('normalize', 'confirm-date'):
+            try:
+                payload = None
+                if args.input is not None:
+                    payload = json.loads(args.input.read_text(encoding='utf-8-sig'))
+                    if payload is None:
+                        raise ValueError('输入不能为空。')
+                rules = json.loads(args.rules.read_text(encoding='utf-8-sig')) if args.rules else None
+                options = dict(map_path=args.map, payload=payload, rules=rules)
+                if args.command == 'confirm-date':
+                    result = confirm_normalized_date(args.root, args.id, args.date, args.revision, **options)
+                else:
+                    result = normalized_tasks(args.root, **options)
+            except DateConfirmationError as exc:
+                print(json.dumps({'error': str(exc)}, ensure_ascii=False))
+                return 1
+            except (AttributeError, OSError, TypeError, ValueError, planner.PlanError):
+                print(json.dumps({'error': '归一化未完成。请核对输入、课程对照表和规则，链接须符合站点限制。'},
+                                 ensure_ascii=False))
+                return 1
         elif args.command == 'ack':
             result = acknowledge(args.root, args.ids)
         elif args.command in ('audit', 'dismiss'):
@@ -516,6 +900,8 @@ def main(argv=None):
                 return 1
         else:
             result = view(args.root)
+    except KeyboardInterrupt:
+        return 0
     except Exception:
         print(json.dumps({'error': '检查未完成；已有记录和文件保留。请核对来源、输入格式或目录锁。'}, ensure_ascii=False))
         return 1
