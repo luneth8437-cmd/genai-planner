@@ -2,7 +2,7 @@
 
 Local copies follow the course (2026-11-15, user's request): an updated file
 replaces the local one and a file removed online leaves the folder. Neither is
-deleted outright: both go to the Windows Recycle Bin after the update has been
+deleted outright: both go to the system trash after the update has been
 committed. A local file the user changed (e.g. annotated) is never discarded:
 when the online file changes too, the user's copy is kept as "<name> (批注)".
 
@@ -13,8 +13,8 @@ Exams, Other) instead of mirroring course sections, so several courses and
 platforms can share one directory, each with its own state file.
 Only the supplied client's guarded session performs HTTP requests.  This module
 does not read credentials, and refuses to persist session-bearing metadata.  The
-actual file move uses Windows' no-overwrite rename semantics, matching this
-project's supported platform; previews and parsers are platform independent.
+actual file move uses an atomic no-overwrite rename; previews and parsers are
+platform independent.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -546,25 +547,71 @@ def _metadata(client, url, secrets, filename, hosts=DEFAULT_HOSTS):
         _close(response)  # Never read the GET body used for metadata fallback.
 
 
+def rename_no_replace(source, target):
+    """Atomically move a completed download, refusing any existing destination."""
+    if os.name == "nt":
+        os.rename(source, target)  # Windows rename already has exclusive semantics.
+        return
+
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        rename = libc.renamex_np
+        rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        result = rename(os.fsencode(source), os.fsencode(target), 0x4)  # RENAME_EXCL
+    elif sys.platform == "linux" and hasattr(libc, "renameat2"):
+        rename = libc.renameat2
+        rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+        result = rename(-100, os.fsencode(source), -100, os.fsencode(target), 1)  # AT_FDCWD, RENAME_NOREPLACE
+    else:
+        raise SyncError("此系统不支持安全的文件移动，已保留原文件。")
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
 def _move_no_replace(source, target):
-    if os.name != "nt":
-        raise SyncError("实际文件同步目前只支持 Windows；预览不受影响。")
-    if _exists(target):
-        raise SyncError("本地目标已存在，未覆盖任何文件。")
-    os.rename(source, target)  # Windows rename atomically refuses an existing target.
+    try:
+        rename_no_replace(source, target)
+    except FileExistsError:
+        raise SyncError("本地目标已存在，未覆盖任何文件。") from None
+
+
+_MAC_TRASH = """
+ObjC.import('Foundation');
+function run(argv) {
+    const url = $.NSURL.fileURLWithPath(argv[0]);
+    const trashedURL = Ref();
+    const error = Ref();
+    if (!$.NSFileManager.defaultManager.trashItemAtURLResultingItemURLError(url, trashedURL, error)) {
+        throw new Error('Could not move file to Trash');
+    }
+}
+"""
 
 
 def _recycle(path):
-    """Move one file to the Windows Recycle Bin; never delete it permanently.
-
-    Refuses drives without a Recycle Bin (anything but a local fixed disk), where
-    the shell would delete for good. FOF_WANTNUKEWARNING asks before a permanent
-    delete (e.g. a file too large for the bin) instead of doing it silently.
-    """
+    """Move a file to the system trash. If trash is unavailable, keep the file."""
     if "unittest" in sys.modules:  # Offline tests patch _trash; never touch the real bin.
         raise SyncError("测试中不使用真实回收站。", code="trash_failed")
+    if sys.platform == "darwin":
+        # Foundation's trash API uses the system Trash without Finder automation.
+        absolute = os.path.abspath(path)
+        try:
+            subprocess.run(
+                ["/usr/bin/osascript", "-l", "JavaScript", "-e", _MAC_TRASH, absolute],
+                check=True, timeout=30, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            if not os.path.lexists(absolute):
+                return
+        except (OSError, subprocess.SubprocessError):
+            pass
+        raise SyncError("无法移到废纸篓；下次同步再试。", code="trash_failed", retryable=True)
     if os.name != "nt":
-        raise SyncError("移到回收站目前只支持 Windows。", code="trash_failed")
+        raise SyncError("此系统不支持移到回收站；已保留文件。", code="trash_failed")
+    # Refuse non-local Windows drives, where the shell might delete outright.
     import ctypes
     from ctypes import wintypes
 

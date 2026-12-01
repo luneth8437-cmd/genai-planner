@@ -2,7 +2,7 @@
 
 Artemis checks the TUM ID and password itself (LDAP) and answers with an HttpOnly
 ``jwt`` cookie; there is no SSO hop and no 2FA step. The credentials come from the
-caller (the same Windows Credential Manager entry as Moodle); the cookie only
+caller (the same system keyring entry as Moodle); the cookie only
 lives in this process's memory. Requests only go to artemis.tum.de.
 
 Endpoints (Artemis 10.3, checked live 2026-10-20 with a student account):
@@ -798,8 +798,6 @@ class TumArtemis:
         secrets = moodle_sync._secrets(self)
         values = {variant for secret in secrets for variant in
                   (secret, unquote(secret), unquote(unquote(secret))) if variant}
-        if os.name != "nt":
-            raise MoodleError("实际文件下载目前只支持 Windows。")
         with self._get(url, stream=True) as response:
             target = Utils.unique_path(directory / moodle_sync.safe_name(response_filename(response, url)))
             if any(secret in str(target) for secret in values | moodle_sync._secrets(self)):
@@ -815,6 +813,5 @@ class TumArtemis:
                     handle.write(chunk)
                 handle.flush()
                 os.fsync(handle.fileno())
-        # Windows rename refuses an existing destination; a failed .part is kept.
-        os.rename(temporary, target)
+        moodle_sync.rename_no_replace(temporary, target)
         return [target]

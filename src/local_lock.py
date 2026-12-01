@@ -11,7 +11,9 @@ from contextlib import contextmanager
 import hashlib
 import os
 from pathlib import Path
+import sys
 import tempfile
+import unicodedata
 
 
 class DirectoryBusyError(RuntimeError):
@@ -22,6 +24,9 @@ class DirectoryBusyError(RuntimeError):
 def directory_lock(root, *, wait=False):
     """Hold one mutex per normalized absolute directory; fail fast by default."""
     path = os.path.normcase(str(Path(root).expanduser().resolve(strict=False)))
+    if sys.platform == "darwin":
+        # Default macOS filesystems can resolve case and Unicode aliases to the same folder.
+        path = unicodedata.normalize("NFD", path.casefold())
     digest = hashlib.sha256(path.encode("utf-8", errors="surrogatepass")).hexdigest()
     if os.name == "nt":
         import ctypes

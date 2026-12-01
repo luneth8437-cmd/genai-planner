@@ -5,8 +5,8 @@ This is the ``wbservicesbasic`` interface the TUM Campus App uses (checked live
 No password and no browser session: a token is requested once
 (``wbservicesbasic.requestToken``, TUMonline then e-mails the user), the user
 activates it in TUMonline (Token-Management) and ticks which functions it may use.
-The token is passed as ``pToken``; the caller supplies it (Windows Credential
-Manager in ``tum_moodle_auto.py``), this module never touches keyring.
+The caller reads the token from the system keyring in ``tum_moodle_auto.py``
+and passes it as ``pToken``. This module never touches the keyring.
 
 Requests only go to campus.tum.de, only to the read endpoints below, never follow
 redirects, and never create or delete anything (terminCreate/terminDelete and the

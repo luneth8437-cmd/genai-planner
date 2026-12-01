@@ -397,13 +397,15 @@ class SyncTests(unittest.TestCase):
         (self.root / "Week 1").mkdir()
         unmanaged = self.root / "Week 1/NOTES.pdf"
         unmanaged.write_bytes(b"user notes")
+        case_insensitive = unmanaged.with_name("notes.pdf").exists()
         self.client.items.append(activity(11))
         self.client.by_cmid[11] = [file("Notes.pdf", cmid=11)]
         result = self.run_sync()
         self.assertEqual(result["new"]["count"], 2)
         self.assertEqual(unmanaged.read_bytes(), b"user notes")
         self.assertEqual(len({path.casefold() for path in result["new"]["files"]}), 2)
-        self.assertTrue(all(path.casefold() != "week 1/notes.pdf" for path in result["new"]["files"]))
+        if case_insensitive:
+            self.assertTrue(all(path.casefold() != "week 1/notes.pdf" for path in result["new"]["files"]))
 
     def test_long_folder_paths_are_shortened_and_can_update(self):
         self.client.items = [activity(kind="folder", name="Folder" * 30, section="Section" * 30)]
@@ -958,7 +960,8 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(result["coverage"][-1]["status"], "auth_failed")
         self.assertNotIn(COOKIE, json.dumps(result))
 
-    @unittest.skipUnless(os.name == "nt", "Windows directory mutex integration")
+    @unittest.skipUnless(os.name == "nt" or sys.platform in ("darwin", "linux"),
+                         "requires a directory lock and exclusive file moves")
     def test_independent_process_cannot_sync_the_same_directory(self):
         test_file = str(Path(__file__).resolve())
         script = """

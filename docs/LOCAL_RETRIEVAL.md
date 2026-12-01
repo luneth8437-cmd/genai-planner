@@ -17,6 +17,12 @@ Windows 下可在项目根目录运行以下命令。
 uv pip install --python .venv\Scripts\python.exe pypdf numpy onnxruntime tokenizers
 ```
 
+在 macOS 上，从项目目录运行以下命令。
+
+```bash
+uv pip install --python .venv/bin/python pypdf numpy onnxruntime tokenizers
+```
+
 本地模型测试使用 [Xenova/multilingual-e5-small](https://huggingface.co/Xenova/multilingual-e5-small/tree/main)。
 下载根目录的 tokenizer.json 和 onnx/model_quantized.onnx，将后者改名为 model.onnx，放在同一目录。
 在启动学习助手前设置环境变量 TUM_RETRIEVAL_MODEL 指向这个目录。

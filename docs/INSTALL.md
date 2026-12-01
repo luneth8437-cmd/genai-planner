@@ -1,4 +1,6 @@
-# 手动安装
+# Windows 手动安装
+
+Mac 请看 [macOS 安装与启动](INSTALL_MAC.md)。
 
 想让 AI 代劳，看 [AI_INSTALL.md](AI_INSTALL.md)。下面所有命令都在 **PowerShell** 里运行（开始菜单搜索 “PowerShell”）。
 

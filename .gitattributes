@@ -1,2 +1,5 @@
 # cmd.exe misparses batch files with LF-only line endings.
 *.bat text eol=crlf
+
+# Finder launches .command files through their Unix shebang.
+*.command text eol=lf
