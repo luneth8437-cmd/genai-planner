@@ -6,12 +6,13 @@
 或环境变量 `TUM_STUDY_ROOT`）；课程文件在各课的 `Official\`。
 
 ```text
-tum-study-helper\
-├── src/                      全部程序代码（25 个模块，见下文）
+genai-planner\
+├── src/                      全部程序代码（27 个模块，见下文）
 ├── web/                      网页界面：index.html、app.js、style.css、图标
+├── master-program-planner/   选课规划界面（React + Vite；dist/ 不进仓库，发行包会带上）
 ├── tests/
-│   ├── fixtures/             虚构/脱敏的 HTML、JSON 样例（artemis、assign、planner/计划、render、成绩页、课程对照表）
-│   ├── test_*.py             22 个离线测试
+│   ├── fixtures/             虚构/脱敏的 HTML、JSON 样例（artemis、assign、conflicts、planner/计划、render、成绩页、课程对照表）
+│   ├── test_*.py             25 个离线测试
 │   ├── test_*.cjs            3 个，用 node 运行
 │   ├── mcp_smoke.py          MCP 工具注册检查（经根目录入口启动）
 │   ├── preview_offline.py    用虚构数据预览真实网页
@@ -22,21 +23,25 @@ tum-study-helper\
 │   ├── INSTALL.md、AI_INSTALL.md、USAGE.md、DESIGN_SYSTEM.md
 │   └── PROJECT_STRUCTURE.md  本文件
 ├── examples/
-│   └── 课程对照表.md          课程对照表模板（虚构编号）
+│   ├── 课程对照表.md          课程对照表模板（虚构编号）
+│   ├── 安排基线.模板.json     冲突检测的固定课表模板
+│   ├── 通勤时间.模板.json     跨地点步行/骑车通勤参考表模板
+│   └── 通勤测量值.示例.json   commute-import 的输入格式示例
 ├── extras/
 │   └── tum-moodle-keepalive.user.js   油猴脚本：Moodle/TUMonline 标签页保持登录
 ├── tum_moodle_auto.py        入口：所有命令（setup、test、mcp、ui、install-shortcut……）
 ├── planner.py                入口：学习计划命令（每晚任务用）
 ├── practice.py               入口：Java 练习题检测（每晚任务和 运行测试.bat 用）
 ├── study_check.py            入口：日间检查（每晚/日间任务用）
+├── conflict_engine.py        入口：冲突检测命令（网页与手动调用用）
 ├── moodle-ui.bat             双击启动网页界面（带终端，排查问题用）
 ├── chatgpt-bridge.bat        双击连接 ChatGPT 只读版
 ├── requirements.txt
-├── README.md、AGENTS.md、CLAUDE.md、LICENSE
+├── README.md、README.zh-CN.md、AGENTS.md、CLAUDE.md、LICENSE
 └── .gitignore、.gitattributes
 ```
 
-**根目录的四个 `.py` 只是入口**：各十几行，把 `src/` 加进 `sys.path` 后运行 `src/` 里的同名模块。桌面快捷方式、`.mcp.json`、
+**根目录的五个 `.py` 只是入口**：各十几行，把 `src/` 加进 `sys.path` 后运行 `src/` 里的同名模块。桌面快捷方式、`.mcp.json`、
 Codex 配置、每晚定时任务和它的权限白名单、生成的 `运行测试.bat` 都按这几个文件名调用，所以它们留在根目录、名字不变。
 被误当模块导入时（根目录排在 `src/` 前面），入口会把自己换成 `src/` 里的真模块。
 
@@ -81,6 +86,8 @@ Codex 配置、每晚定时任务和它的权限白名单、生成的 `运行测
 | `artemis_checks.py` | Artemis 练习页上用户自己的勾选（`Planner\Artemis练习.json`）。 |
 | `practice.py` | Java/JUnit 检查、唯一日题登记、代码指纹和评估记录；`--init-runner` 生成 `运行测试.bat`。 |
 | `focus.py` | 番茄钟与专注统计：`<学习根目录>\Planner\专注记录.json` 的计时状态、记录、设置及统计纯函数。 |
+| `commute.py` | 跨地点通勤时间参考表：地点对的步行/骑车分钟数。纯查表、离线静态数据，不渲染地图、不调用地图服务、不含密钥；未收录的地点对退回保守估算并标记估算。 |
+| `conflict_engine.py` | 冲突检测规则引擎：调课通知进来后用 9 条确定性规则找受影响的既有安排（柏林时区、半开区间、幂等冲突 id、证据链）。R2 按地点对比较步行/骑车（未配置通勤表时退回固定缓冲）。命令 `init`、`ingest`、`detect`、`ack`、`commute-init`、`commute-check`、`commute-show`、`commute-import`。网页 `GET /api/conflicts` 严格只读，`ingest`/`ack`/`commute` 写入需 `confirm: true`。 |
 
 ### 界面与启动
 
@@ -101,6 +108,7 @@ Codex 配置、每晚定时任务和它的权限白名单、生成的 `运行测
 | `docs/screenshots/` | README 里的界面截图，用 `tests/preview_offline.py --today-plan` 的虚构数据在 1440×900 下截取。 |
 | `docs/nightly-plan/` | 每晚学习计划（可选）：设置方法、给定时任务看的每晚说明、规划设定模板。 |
 | `examples/课程对照表.md` | 课程对照表模板（虚构编号）。 |
+| `examples/安排基线.模板.json`、`通勤时间.模板.json`、`通勤测量值.示例.json` | 冲突检测与通勤参考表的模板和输入示例（数值需各人按自己课表/实测填写）。 |
 | `AGENTS.md` | 给 AI 编程代理的开发说明：已实测的接口事实、架构、安全约束、已知问题。 |
 | `CLAUDE.md` | 让 Claude Code 读取 `AGENTS.md` 和本机的 `AGENTS.local.md`。 |
 
@@ -132,6 +140,9 @@ Python 测试均用项目的 Python 加 `-I -B` 运行（测试从 `src/` 加载
 | `tests/test_practice_records.py` | 相同代码只调整一次难度，零分尝试与旧题缺基线。 |
 | `tests/test_feedback.py` | 可选反馈、样本门槛和只读估时建议。 |
 | `tests/test_focus.py` | 番茄钟计时、暂停、跨午夜拆分、统计口径、补录、导入导出及网页路由。 |
+| `tests/test_commute.py` | 通勤参考表的校验、别名归一、对称地点对、实测/估算/同一地点、legacy 兼容形态和未测量清单。 |
+| `tests/test_conflict_engine.py` | 9 条规则、半开区间、逐周展开、幂等、输入脱敏，R2 的步行/骑车判定与估算降级，以及 `report` 只读／`ingest` 合并／`ack` 只写回执／`init` 不覆盖／通勤表导入。 |
+| `tests/test_web_conflicts.py` | 冲突接口的令牌与确认校验、纯读取报告、TUMonline 课表预览和导入、通勤参考表及回执。 |
 | `tests/test_plan_dates.cjs` | 网页日期函数在任何浏览器时区下都按柏林日期计算（含夏令时切换）。 |
 | `tests/test_exercise_order.cjs` | Artemis 练习页按发布周分组和排序。 |
 | `tests/test_plan_priority.cjs` | 「建议先做」只从当天课程任务中选，日期未定的事项不显示倒计时。 |

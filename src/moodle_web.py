@@ -14,6 +14,9 @@ The study plan page reads the planner folder directly (planner.py) and never log
 in; its ticks are the only thing it writes, into that folder's 进度.json. The
 pomodoro timer and its statistics (focus.py) likewise only use 专注记录.json there,
 and the Artemis exercise page's own ticks (artemis_checks.py) only Artemis练习.json.
+The conflict page (conflict_engine.py) reads 安排基线.json, 通勤时间.json and 变更.json,
+recomputes locally without writing; after an explicit confirm it writes only
+冲突回执.json (acks) or 通勤时间.json (measured walk/bike minutes). GET never writes.
 """
 
 from __future__ import annotations
@@ -38,11 +41,12 @@ from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 import artemis_checks
+import conflict_engine
 import course_board
 import course_map
 import focus
@@ -130,6 +134,8 @@ class LocalOnly:
         if remote:
             scope["tailnet"] = True  # e.g. no opening folders on this screen for a page on another computer
             return True
+        if scope["path"] == "/api/ping":
+            return True  # mode probe only: exposes no data, and Host/Origin above still apply
         return secrets.compare_digest(headers.get("x-ui-token", "").encode(), self.token)
 
     async def __call__(self, scope, receive, send):
@@ -424,6 +430,44 @@ class Api:
         self.confirmed(data)
         return await self.focused(focus.import_records, data.get("data"))
 
+    # -- conflicts (deterministic, local, proposal-only) ----------------------
+
+    async def conflicts(self, request: Request):
+        """GET is a pure recompute: opening the page never creates or writes a file."""
+        return await self.planned(conflict_engine.report)
+
+    async def conflicts_ingest(self, request: Request):
+        data = await self.body(request)
+        self.confirmed(data)
+        return await self.planned(conflict_engine.ingest, data.get("changes"))
+
+    async def conflicts_calendar(self, request: Request):
+        data = await self.body(request)
+        start, end = self.text(data, "start"), self.text(data, "end")
+        preview = None
+        if "preview" in data:
+            self.confirmed(data)
+            preview = self.text(data, "preview")
+        if "tumonline_calendar" not in self.tools:
+            raise BadRequest("当前运行方式未提供 TUMonline 日历。")
+        before, after = await self.planned(conflict_engine.tumonline_window, start, end)
+        feed = await self.call("tumonline_calendar", days_before=before, days_after=after)
+        if isinstance(feed, dict) and feed.get("error"):
+            return {"error": feed["error"]}
+        events = feed.get("events") if isinstance(feed, dict) else None
+        return await self.planned(conflict_engine.import_tumonline_calendar, events, start, end, preview=preview)
+
+    async def conflicts_ack(self, request: Request):
+        data = await self.body(request)
+        self.confirmed(data)
+        return await self.planned(conflict_engine.ack, data.get("ids"))
+
+    async def conflicts_commute(self, request: Request):
+        """Import measured walk/bike minutes; only writes 通勤时间.json, after confirm."""
+        data = await self.body(request)
+        self.confirmed(data)
+        return await self.planned(conflict_engine.import_commute, data.get("entries"))
+
     async def deadlines(self, request: Request):
         try:
             days = int(request.query_params.get("days", "30"))
@@ -635,8 +679,43 @@ class AliveApp:
             self.presence.leave()
 
 
+MISSING_PLANNER_HTML = """<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>选课规划界面尚未构建</title>
+<h1>选课规划界面尚未构建</h1>
+<p>本地服务已经运行，但没有找到构建产物 <code>master-program-planner/dist</code>。</p>
+<p>在项目目录里执行：</p>
+<pre>cd master-program-planner
+npm ci
+npm run build</pre>
+<p>完成后刷新本页即可，无需重启服务。也可以把 <code>dist</code> 部署到任意静态托管；
+线上版只提供选课规划，学习助手需要在本机运行。</p>
+</html>
+"""
+
+
+class CoursePlannerFiles:
+    """Serve the build as soon as its index exists, including after app startup."""
+
+    def __init__(self, dist: Path):
+        self.index = Path(dist) / "index.html"
+        self.static = StaticFiles(directory=dist, html=True, check_dir=False)
+
+    async def __call__(self, scope, receive, send):
+        if await run_in_threadpool(self.index.is_file):
+            await self.static(scope, receive, send)
+            return
+        body = MISSING_PLANNER_HTML.encode()
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-type", b"text/html; charset=utf-8"),
+                                (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+
 CODE_DIR = Path(__file__).resolve().parent  # src/: a change here restarts the app
 PROJECT_DIR = CODE_DIR.parent  # entry points, web/
+COURSE_PLANNER_DIST = PROJECT_DIR / "master-program-planner" / "dist"  # built by npm, never committed
 BOOT_ID = secrets.token_hex(8)  # changes with every start, so an open page sees a restart
 
 
@@ -669,6 +748,17 @@ async def version(web_dir: Path) -> dict:
     return {"boot": BOOT_ID, "web": await run_in_threadpool(fingerprint, web_dir, "*")}
 
 
+async def ping(request: Request) -> dict:
+    """Credential-free mode probe: tells the planner page whether a local server is here."""
+    return {"ok": True}
+
+
+async def planner_redirect(request: Request) -> RedirectResponse:
+    """StaticFiles only answers /planner/; send the slashless URL there instead of a 404."""
+    target = "/planner/" + (f"?{request.url.query}" if request.url.query else "")
+    return RedirectResponse(target, status_code=307)
+
+
 def _endpoint(handler):
     async def endpoint(request: Request):
         try:
@@ -680,10 +770,11 @@ def _endpoint(handler):
 
 def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_map.DEFAULT_MAP,
                opener=None, web_dir: Path = WEB_DIR, planner_dir: Path = planner.DEFAULT_DIR,
-               tailnet: Tailnet | None = None):
+               course_planner_dist: Path = COURSE_PLANNER_DIST, tailnet: Tailnet | None = None):
     api = Api(tools, map_path, opener, planner_dir)
     presence = Presence()
     routes = [
+        Route("/api/ping", _endpoint(ping)),
         Route("/api/alive", AliveApp(presence)),
         Route("/api/version", _endpoint(lambda request: version(web_dir))),
         Route("/api/board", _endpoint(api.board)),
@@ -705,6 +796,11 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/focus/records/delete", _endpoint(api.focus_delete), methods=["POST"]),
         Route("/api/focus/export", _endpoint(api.focus_export)),
         Route("/api/focus/import", _endpoint(api.focus_import), methods=["POST"]),
+        Route("/api/conflicts", _endpoint(api.conflicts)),
+        Route("/api/conflicts/ingest", _endpoint(api.conflicts_ingest), methods=["POST"]),
+        Route("/api/conflicts/calendar", _endpoint(api.conflicts_calendar), methods=["POST"]),
+        Route("/api/conflicts/ack", _endpoint(api.conflicts_ack), methods=["POST"]),
+        Route("/api/conflicts/commute", _endpoint(api.conflicts_commute), methods=["POST"]),
         Route("/api/deadlines", _endpoint(api.deadlines)),
         Route("/api/tumonline/calendar", _endpoint(api.tumonline_calendar)),
         Route("/api/tumonline/courses", _endpoint(api.tumonline_courses)),
@@ -723,6 +819,8 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/map", _endpoint(api.course_map)),
         Route("/api/sync", _endpoint(api.sync), methods=["POST"]),
         Route("/api/open-folder", _endpoint(api.open_folder), methods=["POST"]),
+        Route("/planner", planner_redirect),
+        Mount("/planner", CoursePlannerFiles(course_planner_dist)),
         Mount("/", StaticFiles(directory=web_dir, html=True)),
     ]
     app = Starlette(routes=routes)

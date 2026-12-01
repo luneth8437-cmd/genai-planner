@@ -1761,3 +1761,22 @@ dialog::backdrop { background: rgba(10, 14, 26, .56); }
   .focus-pie { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .pie-meta { width: 100%; }
 }
+
+
+/* ---------------------------------------------------------------- conflicts & changes */
+
+.cf-input { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border: 1.5px solid var(--line-mid);
+  border-radius: 8px; background: var(--paper); color: var(--ink); resize: vertical; }
+.cf-input:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 1px; }
+.cf-evidence { margin-top: 8px; }
+.cf-evidence p { margin: 4px 0; }
+.cf-quote { white-space: pre-wrap; word-break: break-word; border-left: 3px solid var(--line-mid); padding-left: 10px; }
+.cf-commute-card p { margin: 8px 0 0; }
+.cf-table { width: 100%; border-collapse: collapse; margin: 8px 0 4px; font-size: 13px; }
+.cf-table th, .cf-table td { text-align: left; padding: 7px 10px; border-top: 1px solid var(--line); vertical-align: top; }
+.cf-table th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+.cf-table tbody tr:hover { background: var(--paper-2); }
+.cf-commute { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 2px; }
+.cf-mode { font-size: 12.5px; padding: 2px 9px; border-radius: 99px; border: 1.5px solid var(--line-mid); }
+.cf-mode.ok { background: var(--ok-soft); color: var(--ok); border-color: rgba(11, 122, 75, .3); }
+.cf-mode.no { background: var(--bad-soft); color: var(--bad); border-color: rgba(201, 42, 42, .3); }

@@ -31,55 +31,6 @@
 
 课程可以用名称的一部分、课程简称或编号指定。Moodle 和 Artemis 的课程编号互不相通：问 Artemis 的课时，说明“Artemis 上的”。如果名称对应多门课，AI 会需要更明确的课程信息。文字说明在课程列表里可能只有简短预览，可以再让 AI 读取完整课程页。
 
-## Planner 任务归一化
-
-在仓库目录运行 `python -I -B study_check.py normalize`，可从已有的本地检查记录读取 Moodle、Artemis 等来源的事项，逐条输出 JSON。也可以用 `--input` 读取上游抽取的任务数组，或 `tumonline_calendar` 工具输出的 JSON。这个命令只读取本地文件并输出到终端。
-
-用虚构的邮件、Moodle 作业和公告演示（以下是一条命令）：
-
-```powershell
-python -I -B study_check.py normalize --map tests/fixtures/course_map.md --rules tests/fixtures/normalization/rules.json --input tests/fixtures/normalization/tasks.json
-```
-
-三条记录的 `course_key` 都是 `IMG0001`，`title_key` 都是 `assignment 7`。邮件和 Moodle 的截止时间都换算成 `2030-11-30T22:59:00+00:00`，公告中的新时间另有一条记录。输出保留原始标题、时间文字和来源，供后续代码判断这些记录是否对应同一个任务。
-
-| 输入字段 | 约定 |
-|---|---|
-| `source`、`title` | 必填。来源可用 `moodle`、`artemis`、`email`、`announcement` 等。 |
-| `source_id`、`url` | 可选的来源记录编号和链接。链接沿用检查命令的站点校验。 |
-| `course_id`、`course_key`、`module_code`、`course`、`semester` | 可选的课程线索。Moodle 和 Artemis 平台编号按来源区分，课程代号跨学期重复时可传课程对照表中的学期。 |
-| `kind` 或 `task_type`、`task_number` | 可选的上游类型与编号。模块也会从标题提取词和编号。 |
-| `published_at`、`due_at`、`raw_due`、`start_at`、`end_at` | 可选的时间字符串。`raw_due` 是缺少 `due_at` 时的输入。支持 ISO 8601、德式日期、部分英文和德文日期，以及 `tomorrow`、`next Monday` 等相对日期。 |
-
-默认使用本机的课程对照表。需要添加课程别名或按课程指定 `Exercise` 对应的类型时，可参考 [规则样例](../tests/fixtures/normalization/rules.json) 传入 `--rules`。Python 调用方可直接使用 `task_normalization.TaskNormalizer.normalize(record)`。
-
-输出中的 `times` 记录原值、柏林当地日期、精度和解析问题，带时刻的值同时以 UTC 输出到 `due_at`、`start_at` 等字段。仅有日期时保留日期精度，时刻字段为 `null`。相对日期使用发布时间。缺少年份时，取距离发布时间最近的候选并标记待核对。课程别名冲突、夏令时歧义和斜线日期等情况通过 `issues` 和 `requires_review` 提示。
-
-### 核对歧义截止日期
-
-打开本机学习面板，在左侧进入 **日期核对**。页面列出本地检查记录里有两种有效解释的斜线截止日期，例如 `03/04/2030`。核对原始来源后选择日期，再点 **确认日期**。已确认的记录可以通过 **修改日期** 更新选择，刷新后会读取保存的确认结果。
-
-选择保存在 `Planner/归一化日期确认.json`。原始日期文字、来源链接和日期精度会保留。有其他待核对问题的记录仍显示相应的归一化问题。新来源日期会生成新的核对项。
-
-命令行也能处理已采集的记录，或通过 `--input` 处理同一份外部输入：
-
-```powershell
-python -I -B study_check.py normalize
-python -I -B study_check.py confirm-date <date_review.id> 2030-04-03
-python -I -B study_check.py confirm-date <date_review.id> 2030-03-04 --revision 1
-```
-
-修改时使用 `date_review.confirmation.revision` 的当前值。
-
-用虚构数据演示真实网页时，可在 PowerShell 从仓库目录运行下面三行。网页启动后，进入 **日期核对**，可以保存、刷新、再修改同一条记录。
-
-```powershell
-$demoPlanner = Join-Path ([System.IO.Path]::GetTempPath()) ("planner-date-demo-" + [guid]::NewGuid())
-python -I -B study_check.py --root "$demoPlanner" ingest --input tests/fixtures/normalization/date-review.json
-.\.venv\Scripts\python.exe -I -B tum_moodle_auto.py ui --map tests/fixtures/course_map.md --planner "$demoPlanner"
-```
-
-
 ## 不用 AI：本机网页界面
 
 双击桌面上的 **TUM 学习小助理**（开始菜单里也有，可以搜索）。不会出现黑色终端；页面在你平时用的 Chrome 里新开一个标签页，和其他网页放在一起（没装 Chrome 时用默认浏览器）。
@@ -104,7 +55,7 @@ python -I -B study_check.py --root "$demoPlanner" ingest --input tests/fixtures/
 
 想看到后台输出（排查问题时），也可以照旧双击项目里的 `moodle-ui.bat`：它会开一个黑色窗口，在平常的浏览器里打开页面，关掉黑色窗口才退出。
 
-页面有七部分，左下角可以切换浅色、深色模式（默认跟着电脑的设置）：
+页面有八部分，左下角可以切换浅色、深色模式（默认跟着电脑的设置）：
 
 - **今日计划**（打开就是这一页）：每晚 23:30 自动生成的第二天学习计划（需要先按 [nightly-plan/README.md](nightly-plan/README.md) 设好每晚任务）。每项任务可以选“完成 / 一半 / 没做”，随时能改；
   欠下的任务还可以选“不再补”。前一天没做完的任务也会列出来，晚上 23:30 以后做完的可以第二天补勾。这一页只读本机的
@@ -137,6 +88,7 @@ python -I -B study_check.py --root "$demoPlanner" ingest --input tests/fixtures/
 
 几点说明：
 
+- **冲突与变更**：调课、换教室的通知进来后，本地规则找出受影响的既有安排：时间重叠、跨地点通勤（按地点对比较步行/骑车）、任务锚点失效、截止倒挂、睡眠等硬约束；每条都能展开看来源、发帖身份和原文，也可以“标记已处理”。详见下文[「冲突与变更（调课通知）」](#冲突与变更调课通知)。
 - 页面只在这台电脑上运行，别的网站访问不到；开了 `--tailscale` 时，别的设备只有经 Tailscale、用你自己的账号才能访问。本机每次启动的地址都不同，旧标签页会提示“没有访问权限”，用新打开的那个即可。
 - 第一次读取时会先自动登录 TUM，需要等十几秒。
 - 用完直接关掉窗口（用 `moodle-ui.bat` 打开时关掉黑色窗口）；登录状态随之清除。网页界面和 AI 使用的是同一套功能和安全规则。
@@ -228,11 +180,48 @@ Artemis 课程的同步方法相同，文件也放进同样的四个类型文件
 
 程序仍使用 `<学习根目录>\Planner\规划设定.md` 里的学习时间、课程比例和特殊日期。日历仍用于了解刚上过哪些课，没有增加按空闲时段排程。数据操作和命令详见 [nightly-plan/每晚任务说明.md](nightly-plan/每晚任务说明.md)。
 
+## 冲突与变更（调课通知）
+
+打开「冲突与变更」可以检查调课后的时间重叠、通勤时间和受影响的学习任务。计算在本机进行。每条结论都带来源、发帖身份、原文和置信度。
+
+课表可以直接从 TUMonline 导入。先按[安装说明](INSTALL.md)开通 TUMonline 日历，再点「导入 TUMonline 课表…」，选日期、预览并确认。首次导入会用所选日期建立本地 `Planner\安排基线.json`，之后可以在该学期范围内补录。导入按课程编号匹配日期和时段，保留已有的手填安排。日期或地点不同的既有条目会单独计数，核实后可通过「导入调课通知…」提交变更。取消的课次与缺少编号或起止时间的记录会略过。地点不明的课次仍可参与时间重叠检查。
+
+也可以在项目目录运行 `python -I conflict_engine.py init`，用模板手动填写固定课表。对于每周重复的课，填写 `weekday`（0=周一）、`start`、`end`、`location`、`group`（习题组）及 `semester` 起止日期。通勤和分组检查依赖你填的地点和组别。
+
+**通勤时间参考表（可选，建议配置）**：没配置时，跨地点的通勤冲突退回固定 20 分钟缓冲；配置后按地点对分别比较步行和骑车。先运行 `python -I conflict_engine.py commute-init` 生成 `Planner\通勤时间.json`，再把在路线规划工具里分别查到的步行/骑车分钟数录进去：
+
+```
+python -I conflict_engine.py commute-check                              # 列出还没测量的地点对
+python -I conflict_engine.py commute-import --input 通勤测量值.json      # 合并实测值（只写 通勤时间.json）
+python -I conflict_engine.py commute-show                               # 打印已录入的参考表
+```
+
+也可以直接在网页点「录入通勤时间…」粘贴 `{"entries":[{"from":"...","to":"...","walk":12,"bike":5}]}`（需要确认）。地点名要和基线/变更里的 `location` 一致，简称写进 `aliases`；新地点会自动登记。数值是**离线静态参考值**：人工测量后录入，运行时不联网、不调用地图服务、不含密钥；未收录的地点对退回 `fallback_minutes` 保守估算，只提醒、不阻断。每条记录额外加 `safety_buffer_minutes`（默认 3 分钟）余量。
+
+调课通知写成规范 JSON 放到 `Planner\运行\inputs\`，然后：
+
+```
+python -I conflict_engine.py ingest --input "<学习根目录>\Planner\运行\inputs\调课通知.json"
+python -I conflict_engine.py detect --out "<学习根目录>\Planner\冲突报告.json"
+```
+
+也可以在网页点「导入调课通知…」粘贴 JSON（需要确认）。字段格式见 [nightly-plan/每晚任务说明.md](nightly-plan/每晚任务说明.md)「调课通知的规范化输入」。
+
+页面分四块：
+
+- **通勤时间参考表**：已录入的地点对和步行/骑车分钟数、数据来源，以及还没测量的地点对清单。
+- **检测到的冲突**：时间重叠、跨地点通勤（步行来不及但骑车来得及只提醒并建议改骑车）、锚点失效、截止倒挂、整学期逐周展开、睡眠/休息日硬约束。
+- **待人工确认**：信息不全、置信度低、只有学生转述，或同一课次在不同来源给出了不同新时间。系统不下结论，绝不猜时间。
+- **空出来的时段**：原时段释放后交给排程器补位，这不是冲突。
+
+点「标记已处理」只写 `Planner\冲突回执.json`，点「录入通勤时间」只写 `Planner\通勤时间.json`，**都不改写计划、课表或进度**。系统只提议，真正重排由每晚任务/排程器在用户确认后完成。冲突编号由内容生成，重复检测不会重复提醒。
+
 ## 目前的限制
 
 - 作业解析按 Moodle 4.x 的通常页面设计，**未经真实 TUM 作业页面验证**。不认识的状态会显示“未知”并附原始文字，不能据此认定未提交。
 - 成绩仅显示 Moodle 已提供的内容；**正式成绩在 TUMonline**，开通 TUMonline 令牌后用 `tumonline_grades` 查（见 [INSTALL.md](INSTALL.md)「开通 TUMonline」）。尚未发布的分数无法读取。成绩功能已用真实页面验证过（2026-10-12），但当时出分的课程很少，遇到复杂的成绩表时仍建议和网页对照一下。
 - 截止日期列表来自 Moodle 的待办事件，可能不包含全部考试、日程或已经完成的任务。
+- 冲突检测目前只对有明确时段的安排（固定课表、日历事件、考试）做时间重叠判断；每日计划里的任务只有预计时长、没有起止时刻，暂时只检查日期级的依赖锚点与截止倒挂。通勤冲突依赖你录入的步行/骑车参考值，没录入的地点对只用固定缓冲提醒。
 - 同步只涵盖你可访问的资料和课程文件夹，暂不抓取论坛附件等其他活动中的所有文件。实际下载使用 Windows；过长、过深的路径可能需要换一个更短的保存目录。
 - 有可靠版本标记的资源仍优先依赖网站更新时间和文件标记；网站同时更换内容却保留全部标记时，仍可能无法立即发现。没有任何验证标记的文件会读取内容比较；本地文件修改也会被检查。
 - 登录页改版、未知的两步验证或额外授权页面可能需要后续适配。长时间同步中登录过期时，部分文件可能失败，需要重新调用后重试。

@@ -104,7 +104,9 @@ async function api(path, body) {
     try { data = await response.json(); } catch (e) { throw new ApiError(outdated); }
     if (data && typeof data === "object" && !Array.isArray(data) && data.error) {
       let message = String(data.error);
-      if (!path.startsWith("/tumonline/") && /setup/i.test(message)) message += "\n→ 请先在命令行运行：python -I tum_moodle_auto.py setup，保存 TUM 账号和密码。";
+      if (!path.startsWith("/tumonline/") && /setup/i.test(message) && !/setup-tumonline/i.test(message)) {
+        message += "\n→ 请先在命令行运行：python -I tum_moodle_auto.py setup，保存 TUM 账号和密码。";
+      }
       throw new ApiError(message);
     }
     return data;
@@ -3148,6 +3150,239 @@ function dateReviewCard(item, conflict) {
   return card;
 }
 
+// ---------------------------------------------------------------- page: conflicts & changes
+
+const CONFLICT_RULES = {
+  R0_UNCERTAIN_INPUT: "信息不全",
+  R1_TIME_OVERLAP: "时间重叠",
+  R2_COMMUTE: "通勤冲突",
+  R3_SOURCE_CONFLICT: "来源矛盾",
+  R4_ANCHOR_BROKEN: "锚点失效",
+  R5_DEADLINE_INVERSION: "截止倒挂",
+  R6_RECURRENCE: "重复调课",
+  R8_HARD_CONSTRAINT: "硬约束"
+};
+
+function conflictRule(rule) { return CONFLICT_RULES[rule] || rule || "其他"; }
+function conflictSeverity(item) {
+  return item.severity === "blocking" ? "bad" : item.severity === "warning" ? "warn" : "accent";
+}
+
+// Offline walk/bike minutes between campus locations. The user measures them in a route
+// planner and stores them locally; this page never calls a map service and holds no key.
+function commuteSection(c) {
+  if (!c) return null;
+  const rows = c.rows || [];
+  const missing = c.missing_pairs || [];
+  const table = h("table", { class: "cf-table" },
+    h("thead", null, h("tr", null,
+      h("th", null, "从"), h("th", null, "到"),
+      h("th", null, "步行"), h("th", null, "骑车"), h("th", null, "数据来源"))),
+    h("tbody", null, rows.map(r => h("tr", null,
+      h("td", null, r.from || ""), h("td", null, r.to || ""),
+      h("td", null, String(r.walk) + " 分"), h("td", null, String(r.bike) + " 分"),
+      h("td", { class: "muted small" }, r.source || "")))));
+  return h("div", { class: "card cf-commute-card" },
+    h("div", { class: "toolbar" },
+      chip("通勤时间参考表", "accent"),
+      chip(c.loaded ? "已载入 " + rows.length + " 组" : "未配置", c.loaded ? "ok" : "warn"),
+      h("span", { class: "grow" }),
+      h("span", { class: "muted small" }, c.loaded ? String(c.source || "") : "运行 commute-init 生成模板")),
+    c.loaded && rows.length ? table
+      : notice(c.loaded ? "通勤表里还没有实测的地点对。" :
+        "还没有 通勤时间.json。创建后通勤冲突会按地点对比较步行/骑车；目前退回固定 20 分钟缓冲。", "info"),
+    c.loaded ? h("p", { class: "small muted" },
+      "每条记录额外加 " + String(c.safety_buffer_minutes) + " 分钟安全余量；未收录的地点对退回 " +
+      String(c.fallback_minutes) + " 分钟保守估算，只提醒、不阻断。") : null,
+    missing.length ? h("p", { class: "small muted" },
+      "还有 " + String(missing.length) + " 组地点对没测量：" +
+      missing.slice(0, 6).map(p => p.from + " ↔ " + p.to).join("、") +
+      (missing.length > 6 ? " …" : "")) : null,
+    h("p", { class: "small muted" },
+      "数值是人工在路线规划工具里分别查步行/骑车后录入的离线参考值；运行时不联网、不调用地图服务、不含密钥。"));
+}
+
+function commuteDetail(item) {
+  const c = item.commute;
+  if (!c || c.same) return null;
+  const mode = (label, key, needed) => {
+    const ok = c.gap_minutes >= needed;
+    return h("span", { class: "cf-mode " + (ok ? "ok" : "no") },
+      label + " " + String(c[key] + c.buffer) + " 分（" + (ok ? "够" : "不够") + "）");
+  };
+  return h("div", { class: "cf-commute" },
+    h("span", { class: "muted small" }, (c.from || "?") + " → " + (c.to || "?")),
+    h("span", { class: "muted small" }, "可用间隔 " + String(c.gap_minutes) + " 分 · 余量 " + String(c.buffer) + " 分"),
+    mode("步行", "walk", c.walk_needed),
+    mode("骑车", "bike", c.bike_needed),
+    c.estimated ? chip("估算值，建议实测", "warn") : chip(String(c.source || "实测"), "ok"));
+}
+
+async function viewConflicts() {
+  const body = h("div");
+  show(pageHead("冲突与变更", "检查调课后的时间重叠和通勤时间。",
+       "冲突检测在本机进行。主动导入课表时会读取 TUMonline 日历。每条变更建议都附带来源。"),
+       body);
+  await load(body, async () => conflictsPage(await api("/conflicts")));
+}
+
+function conflictsPage(data) {
+  const refresh = async () => show(conflictsPage(await api("/conflicts")));
+  const ackOne = async id => {
+    try {
+      await api("/conflicts/ack", { ids: [id], confirm: true });
+      toast("已标记处理；计划和课表都没有改动。");
+      await refresh();
+    } catch (e) { toast(e.message, true); }
+  };
+  const ingest = async () => {
+    const box = h("textarea", { rows: "12", class: "cf-input", spellcheck: "false",
+      placeholder: '粘贴 [{"id":"chg-001", ...}] 或 {"changes":[...]}' });
+    const ok = await confirmDialog("导入调课通知", [
+      h("p", { class: "muted small" }, "只在本地合并到 变更.json，不联网、不改计划。相同 id 会覆盖旧记录。"), box
+    ], "导入并检测");
+    if (!ok) return;
+    let payload;
+    try { payload = JSON.parse(box.value); }
+    catch (e) { toast("不是有效的 JSON。", true); return; }
+    const changes = Array.isArray(payload) ? payload : payload && payload.changes;
+    if (!Array.isArray(changes) || !changes.length) { toast("需要非空的变更数组。", true); return; }
+    try {
+      await api("/conflicts/ingest", { changes, confirm: true });
+      toast("已导入，正在重新检测。");
+      await refresh();
+    } catch (e) { toast(e.message, true); }
+  };
+  const importCommute = async () => {
+    const box = h("textarea", { rows: "10", class: "cf-input", spellcheck: "false",
+      placeholder: '粘贴 {"entries":[{"from":"HN · Campus","to":"Bahnhof","walk":18,"bike":8}]}' });
+    const ok = await confirmDialog("录入通勤时间", [
+      h("p", { class: "muted small" },
+        "把路线规划工具里分别查到的步行/骑车分钟数粘进来；只更新 通勤时间.json，不改计划、不联网。相同地点对会覆盖旧值。"), box
+    ], "保存并重新检测");
+    if (!ok) return;
+    let payload;
+    try { payload = JSON.parse(box.value); }
+    catch (e) { toast("不是有效的 JSON。", true); return; }
+    const entries = Array.isArray(payload) ? payload : payload && payload.entries;
+    if (!Array.isArray(entries) || !entries.length) { toast("需要非空的 entries 数组。", true); return; }
+    try {
+      await api("/conflicts/commute", { entries, confirm: true });
+      toast("通勤时间已更新，正在重新检测。");
+      await refresh();
+    } catch (e) { toast(e.message, true); }
+  };
+
+  const calendarButton = button("导入 TUMonline 课表…", async () => {
+    calendarButton.disabled = true;
+    try {
+      const today = berlinDate();
+      const first = h("input", { type: "date", class: "field", value: data.semester?.start || shiftDays(today, -7) });
+      const last = h("input", { type: "date", class: "field", value: data.semester?.end || shiftDays(today, 120) });
+      const read = await confirmDialog("读取 TUMonline 课表", [
+        h("p", { class: "small muted" }, "选择要读取的日期。首次导入时，这个区间将成为冲突检测的学期范围。"),
+        h("label", { class: "form-row" }, h("span", null, "开始日期"), first),
+        h("label", { class: "form-row" }, h("span", null, "结束日期"), last),
+      ], "读取并预览");
+      if (!read) return;
+      if (!first.value || !last.value || first.value > last.value) throw new ApiError("请选择有效的开始和结束日期。");
+      const period = { start: first.value, end: last.value };
+      const preview = await api("/conflicts/calendar", period);
+      if (!calendarButton.isConnected) return;
+      const counts = `可新增 ${preview.new} 项，已有 ${preview.existing} 项，原安排与日历不同 ${preview.different} 项，略过 ${preview.skipped} 项。`;
+      const differenceHint = preview.different ? "时间或地点不同的条目已保留原安排。可通过「导入调课通知」提交核实后的变更。" : "";
+      if (!preview.new) { toast(counts + differenceHint); return; }
+      const save = await confirmDialog("确认导入 TUMonline 课表", [
+        h("p", null, counts),
+        differenceHint ? h("p", { class: "small muted" }, differenceHint) : null,
+        h("ul", { class: "small" }, preview.examples.map(c => h("li", null,
+          `${c.date} ${c.start}–${c.end} · ${c.title} · ${c.location || "地点待确认"}`))),
+        preview.new > preview.examples.length ? h("p", { class: "small muted" }, `上面显示前 ${preview.examples.length} 项。`) : null,
+      ], `导入 ${preview.new} 项`);
+      if (!save) return;
+      const result = await api("/conflicts/calendar", { ...period, preview: preview.preview, confirm: true });
+      toast(`已导入 ${result.imported} 项课表安排。`);
+      if (calendarButton.isConnected) await refresh();
+    } catch (e) { toast(e.message, true); }
+    finally { calendarButton.disabled = false; }
+  }, "btn");
+
+  const actions = h("div", { class: "toolbar" },
+    calendarButton,
+    button("导入调课通知…", ingest, "btn ghost"),
+    button("录入通勤时间…", importCommute, "btn ghost"),
+    button("重新读取", () => refresh(), "btn ghost"),
+    h("span", { class: "grow" }),
+    h("span", { class: "muted small" }, data.timezone ? "时区 " + data.timezone : ""));
+
+  if (data.setup_required) {
+    return [actions,
+      notice(data.hint || "还没有安排基线。", "info"),
+      h("div", { class: "card" },
+        h("p", null, "手动建课表时，在项目目录运行下面两条命令，再填写生成的文件。"),
+        h("pre", { class: "code" }, "python -I conflict_engine.py init\npython -I conflict_engine.py commute-init"),
+        h("p", { class: "muted small" }, "填写时请保留地点和习题组，通勤冲突与分组过滤都依赖这两个字段；地点名再录进通勤时间参考表。"))];
+  }
+
+  const s = data.summary || {};
+  const evidence = item => {
+    const e = item.evidence || {};
+    return h("details", { class: "cf-evidence" },
+      h("summary", { class: "small" }, "查看依据"),
+      h("p", { class: "small" }, "来源：", e.source || "未记录",
+        " · 身份：", e.confirmed_by || "未知", " · 置信度：", String(item.confidence ?? "")),
+      e.quote ? h("p", { class: "cf-quote small" }, "原文：" + e.quote) : null,
+      item.commute && !item.commute.estimated
+        ? h("p", { class: "small" }, "通勤数据：", item.commute.source || "未记录",
+            item.commute.measured_at ? " · 测量于 " + item.commute.measured_at : "")
+        : null,
+      e.url ? external(e.url, "打开原帖 ↗") : null);
+  };
+  const card = (item, kind) => h("div", { class: "card" },
+    h("div", { class: "toolbar" },
+      chip(conflictRule(item.rule), kind === "review" ? "accent" : conflictSeverity(item)),
+      item.severity ? chip(item.severity === "blocking" ? "阻断" : "提醒", conflictSeverity(item)) : null,
+      chip(item.date || "", ""),
+      item.course_key ? chip(item.course_key, "accent") : null,
+      item.recurrence_week ? chip("第 " + item.recurrence_week + " 周", "warn") : null,
+      h("span", { class: "grow" }),
+      item.acked ? chip("已处理", "ok")
+        : button("标记已处理", () => ackOne(item.id), "btn tiny")),
+    h("p", null, item.explanation || item.reason || ""),
+    commuteDetail(item),
+    (item.suggestions || []).length
+      ? h("ul", { class: "small muted" }, item.suggestions.map(x =>
+          h("li", null, (x.note || x.action || "建议") + "（需用户确认）")))
+      : null,
+    kind === "review"
+      ? h("p", { class: "small muted" }, item.source ? "来源：" + item.source : null)
+      : evidence(item));
+
+  const conflicts = data.conflicts || [];
+  const reviews = data.needs_review || [];
+  const opportunities = data.opportunities || [];
+  return [actions,
+    h("div", { class: "toolbar" },
+      chip(`阻断 ${s.blocking || 0}`, "bad"),
+      chip(`提醒 ${s.warning || 0}`, "warn"),
+      chip(`待确认 ${s.needs_review || 0}`, "accent"),
+      chip(`空出时段 ${s.opportunities || 0}`, "ok")),
+    commuteSection(data.commute),
+    h("h2", null, "检测到的冲突"),
+    conflicts.length
+      ? h("div", { class: "list" }, conflicts.map(c => card(c, "conflict")))
+      : empty("目前没有冲突。"),
+    h("h2", null, "待人工确认"),
+    reviews.length
+      ? h("div", { class: "list" }, reviews.map(r => card(r, "review")))
+      : empty("没有需要人工确认的通知。"),
+    h("h2", null, "空出来的时段（交给排程器）"),
+    opportunities.length
+      ? h("div", { class: "list" }, opportunities.map(o =>
+          h("div", { class: "card" }, h("p", null, o.explanation || ""))))
+      : empty("没有释放的时段。")];
+}
+
 // ---------------------------------------------------------------- router
 
 function route() {
@@ -3184,6 +3419,7 @@ function route() {
   else if (page === "course" && /^\d+$/.test(arg || "")) viewCourse(Number(arg), sub);
   else if (page === "grades") viewGrades();
   else if (page === "artemis") viewExercises(/^\d+$/.test(arg || "") ? Number(arg) : null);
+  else if (page === "conflicts") viewConflicts();
   else if (page === "sync") viewSync();
   else if (page === "date-review") viewDateReview();
   else if (page === "tumonline") viewTumonline(arg);

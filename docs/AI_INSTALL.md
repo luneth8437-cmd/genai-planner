@@ -9,12 +9,12 @@
 
    ```powershell
    cd D:\TUM
-   git clone https://github.com/jiangsykk13/tum-study-helper.git
-   cd tum-study-helper
+   git clone https://github.com/luneth8437-cmd/genai-planner.git
+   cd genai-planner
    claude          # 或者：codex
    ```
 
-   用 Claude 桌面应用的话，在 Code 页面打开 `D:\TUM\tum-study-helper` 文件夹即可。
+   用 Claude 桌面应用的话，在 Code 页面打开 `D:\TUM\genai-planner` 文件夹即可。
 
 3. 对它说：
 
