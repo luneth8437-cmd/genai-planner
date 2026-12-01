@@ -4,19 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GenAI Planner · Task normalization</title>
+<script>
+try {
+  document.documentElement.dataset.theme = localStorage.getItem("tum-ui-theme") === "dark" ? "dark" : "light";
+} catch { /* use the default theme */ }
+</script>
 <style>
-:root{color-scheme:light;--ink:#16293b;--muted:#485e70;--blue:#075b99;--line:#d6e1ea;--soft:#eef4f9;--good:#196146;--warn:#855309}
-*{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+:root{color-scheme:light;--bg:#ECEAE4;--paper:#FAF9F5;--paper-2:#EFECE4;--ink:#141413;--muted:#62605A;--line:#D6D2C7;--line-mid:#BEB9AC;--cobalt:#0047B3;--cobalt-deep:#003587;--cobalt-soft:rgba(0,71,179,.09);--link:#0047B3;--ok:#0B7A4B;--warn:#B54708;--focus:#0047B3}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0A0E1A;--paper:#121829;--paper-2:#192238;--ink:#F3F5FA;--muted:#98A5C4;--line:#273352;--line-mid:#384972;--cobalt:#0047B3;--cobalt-deep:#00368A;--cobalt-soft:rgba(96,165,250,.14);--link:#66B8FF;--ok:#58D49B;--warn:#F59F00;--focus:#FFD400}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
 main{max-width:1130px;margin:auto;padding:38px 24px 64px}header{display:flex;justify-content:space-between;align-items:start;gap:16px;border-bottom:1px solid var(--line);padding-bottom:24px}
-h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,4vw,3.55rem);line-height:1.08;letter-spacing:-.045em;margin:4px 0 10px}h2{font-size:1.18rem;margin-bottom:12px}h3{font-size:1rem}.brand{font-weight:750;color:var(--blue)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,4vw,3.55rem);line-height:1.08;letter-spacing:-.045em;margin:4px 0 10px}h2{font-size:1.18rem;margin-bottom:12px}h3{font-size:1rem}.brand{font-weight:750;color:var(--link)}
 small,.muted{color:var(--muted)}.controls{display:flex;flex-wrap:wrap;gap:9px;margin:22px 0}
-button,select{font:inherit;color:var(--ink);border:1px solid #aebfcc;border-radius:8px;padding:8px 13px;background:white}
-button{cursor:pointer;font-weight:650}button:hover:enabled{background:#e6f1fb}button[aria-pressed=true]{background:#e0effc;border-color:#79a7cb}
-button.primary{background:var(--blue);color:white;border-color:var(--blue)}button.primary:hover:enabled{background:#043e6c}button:disabled{opacity:.55;cursor:default}
-:focus-visible{outline:3px solid #228bd2;outline-offset:3px}.grid{display:grid;grid-template-columns:1fr 1.15fr;gap:18px}.panel{background:white;border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
-article{border-top:1px solid var(--line);padding:12px 0}article:last-child{padding-bottom:0}.common{background:var(--soft);padding:12px;border-radius:8px;margin-bottom:12px}
-.good{color:var(--good);font-weight:680}.warn{color:var(--warn);font-weight:680}.mono,code{font-family:ui-monospace,monospace}form{margin:12px 0}select{max-width:100%}form label{display:block;margin-bottom:5px}
-.form-actions{display:flex;gap:8px;flex-wrap:wrap}details{margin-top:14px}summary{color:var(--blue);cursor:pointer;font-weight:650}pre{background:var(--soft);padding:12px;max-height:330px;overflow:auto;border-radius:8px}
+button,select{font:inherit;color:var(--ink);border:1px solid var(--line-mid);border-radius:8px;padding:8px 13px;background:var(--paper)}
+button{cursor:pointer;font-weight:650}button:hover:enabled,button[aria-pressed=true]{background:var(--cobalt-soft)}
+button.primary{background:var(--cobalt);color:white;border-color:var(--cobalt)}button.primary:hover:enabled{background:var(--cobalt-deep)}button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}.grid{display:grid;grid-template-columns:1fr 1.15fr;gap:18px}.panel{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:20px;min-width:0}
+article{border-top:1px solid var(--line);padding:12px 0}article:last-child{padding-bottom:0}.common{background:var(--paper-2);padding:12px;border-radius:8px;margin-bottom:12px}
+.good{color:var(--ok);font-weight:680}.warn{color:var(--warn);font-weight:680}.mono,code{font-family:ui-monospace,monospace}form{margin:12px 0}select{max-width:100%}form label{display:block;margin-bottom:5px}
+.form-actions{display:flex;gap:8px;flex-wrap:wrap}details{margin-top:14px}a,summary{color:var(--link)}summary{cursor:pointer;font-weight:650}pre{background:var(--paper-2);padding:12px;max-height:330px;overflow:auto;border-radius:8px}
 @media(max-width:690px){main{padding:24px 14px}.grid{grid-template-columns:1fr}.panel{padding:15px}}
 </style>
 </head>

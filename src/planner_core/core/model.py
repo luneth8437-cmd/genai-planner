@@ -115,6 +115,11 @@ class Observation:
         confidence = item.get("confidence")
         if confidence is None:
             confidence = max(0.3, 1.0 - 0.15 * len(issues))
+        raw = {key: item.get(key) for key in ("source", "source_id", "title", "url", "raw_course",
+                                              "raw_due", "course_key", "semester")}
+        review = item.get("source_date_review")
+        if review:
+            raw["source_date_review"] = {"id": review["id"], "confirmation": review["confirmation"]}
         return cls(
             source=item["source"], source_id=item.get("source_id"), title=item.get("title") or "",
             course_key=item.get("course_key"), course=item.get("course"), semester=item.get("semester"),
@@ -128,8 +133,7 @@ class Observation:
             or ("official" if platform in ("moodle", "artemis", "tumonline") else "unknown"),
             completed=item.get("completed"), cancelled=item.get("cancelled"),
             issues=dict(issues), requires_review=bool(item.get("requires_review")),
-            raw={key: item.get(key) for key in ("source", "source_id", "title", "url", "raw_course",
-                                                "raw_due", "course_key", "semester")},
+            raw=raw,
         )
 
 
