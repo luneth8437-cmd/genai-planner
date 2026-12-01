@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "dataset_id": "group18-normalization-synthetic-v1",
+  "synthetic": true,
+  "description": "人工声明预期字段的合成用例，不代表真实用户效果。",
+  "course_map": "tests/fixtures/course_map.md",
+  "rules": {
+    "course_aliases": {
+      "IMG0001": [
+        "IA"
+      ]
+    },
+    "task_type_aliases": {
+      "IMG0001": {
+        "exercise": "assignment"
+      }
+    }
+  },
+  "cases": [
+    {
+      "case_id": "n01_exact_time",
+      "input": {
+        "source": "moodle",
+        "course_id": 900001,
+        "title": "Assignment 7",
+        "due_at": "2030-11-30T23:59:00+01:00"
+      },
+      "expected": {
+        "course_key": "IMG0001",
+        "task_type": "assignment",
+        "task_number": 7,
+        "title_key": "assignment 7",
+        "due_at": "2030-11-30T22:59:00+00:00",
+        "due_date": "2030-11-30",
+        "due_precision": "datetime",
+        "requires_review": false,
+        "issues": {}
+      }
+    },
+    {
+      "case_id": "n02_alias_and_number",
+      "input": {
+        "source": "email",
+        "course_id": null,
+        "title": "IA Exercise #０７",
+        "due_at": "30.11.2030, 23:59",
+        "course": "IA"
+      },
+      "expected": {
+        "course_key": "IMG0001",
+        "task_type": "assignment",
+        "task_number": 7,
+        "title_key": "assignment 7",
+        "due_at": "2030-11-30T22:59:00+00:00",
+        "due_date": "2030-11-30",
+        "due_precision": "datetime",
+        "requires_review": false,
+        "issues": {}
+      }
+    },
+    {
+      "case_id": "n03_date_only",
+      "input": {
+        "source": "moodle",
+        "course_id": 900001,
+        "title": "Assignment 7",
+        "due_at": "30.11.2030"
+      },
+      "expected": {
+        "course_key": "IMG0001",
+        "task_type": "assignment",
+        "task_number": 7,
+        "title_key": "assignment 7",
+        "due_at": null,
+        "due_date": "2030-11-30",
+        "due_precision": "date",
+        "requires_review": false,
+        "issues": {}
+      }
+    },
+    {
+      "case_id": "n04_dst_gap",
+      "input": {
+        "source": "moodle",
+        "course_id": 900001,
+        "title": "Assignment 7",
+        "due_at": "2026-03-29 02:30"
+      },
+      "expected": {
+        "course_key": "IMG0001",
+        "task_type": "assignment",
+        "task_number": 7,
+        "title_key": "assignment 7",
+        "due_at": null,
+        "due_date": "2026-03-29",
+        "due_precision": "date",
+        "requires_review": true,
+        "issues": {
+          "due": "nonexistent_local_time"
+        }
+      }
+    },
+    {
+      "case_id": "n05_dst_fold",
+      "input": {
+        "source": "moodle",
+        "course_id": 900001,
+        "title": "Assignment 7",
+        "due_at": "2026-10-25 02:30"
+      },
+      "expected": {
+        "course_key": "IMG0001",
+        "task_type": "assignment",
+        "task_number": 7,
+        "title_key": "assignment 7",
+        "due_at": null,
+        "due_date": "2026-10-25",
+        "due_precision": "date",
+        "requires_review": true,
+        "issues": {
+          "due": "ambiguous_local_time"
+        }
+      }
+    },
+    {
+      "case_id": "n06_relative_time",
+      "input": {
+        "source": "moodle",
+        "course_id": 900001,
+        "title": "Assignment 7",
+        "due_at": "Tomorrow at 5 PM",
+        "published_at": "2026-11-24T10:00:00+01:00"
+      },
+      "expected": {
+        "course_key": "IMG0001",
+        "task_type": "assignment",
+        "task_number": 7,
+        "title_key": "assignment 7",
+        "due_at": "2026-11-25T16:00:00+00:00",
+        "due_date": "2026-11-25",
+        "due_precision": "datetime",
+        "requires_review": false,
+        "issues": {}
+      }
+    },
+    {
+      "case_id": "n07_unknown_course",
+      "input": {
+        "source": "moodle",
+        "course_id": null,
+        "title": "Assignment 7",
+        "due_at": "2030-11-30T23:59:00+01:00",
+        "course": "Imaginary Unknown Course"
+      },
+      "expected": {
+        "course_key": null,
+        "task_type": "assignment",
+        "task_number": 7,
+        "title_key": "assignment 7",
+        "due_at": "2030-11-30T22:59:00+00:00",
+        "due_date": "2030-11-30",
+        "due_precision": "datetime",
+        "requires_review": true,
+        "issues": {
+          "course": "unknown_course"
+        }
+      }
+    },
+    {
+      "case_id": "n08_ambiguous_slash",
+      "input": {
+        "source": "moodle",
+        "course_id": 900001,
+        "title": "Assignment 7",
+        "due_at": "03/04/2030"
+      },
+      "expected": {
+        "course_key": "IMG0001",
+        "task_type": "assignment",
+        "task_number": 7,
+        "title_key": "assignment 7",
+        "due_at": null,
+        "due_date": null,
+        "due_precision": null,
+        "requires_review": true,
+        "issues": {
+          "due": "ambiguous_date"
+        }
+      }
+    }
+  ]
+}

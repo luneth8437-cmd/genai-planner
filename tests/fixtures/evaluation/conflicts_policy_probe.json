@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "dataset_id": "group18-conflicts-policy-probe-v1",
+  "synthetic": true,
+  "description": "仅供讨论的产品口径探针，不能作为已确认的验收标准或系统准确率。",
+  "cases": [
+    {
+      "case_id": "c08_source_conflict_review_only",
+      "input": {
+        "changes": [
+          {
+            "id": "chg-demo",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": {
+              "date": "2026-12-03",
+              "start": "14:00",
+              "end": "16:00",
+              "location": "Demo Campus"
+            },
+            "source": "moodle:demo",
+            "confidence": 0.95,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [],
+            "deadlines": []
+          },
+          {
+            "id": "chg-alternative",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": {
+              "date": "2026-12-03",
+              "start": "18:00",
+              "end": "20:00",
+              "location": "Demo Campus"
+            },
+            "source": "artemis:demo",
+            "confidence": 0.95,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [],
+            "deadlines": []
+          }
+        ],
+        "commitments": [
+          {
+            "id": "busy-demo",
+            "type": "class",
+            "course_key": "IMG0002",
+            "title": "Pretend Physics",
+            "weekday": 3,
+            "start": "14:00",
+            "end": "16:00",
+            "location": "Demo Campus",
+            "recurrence": "weekly"
+          }
+        ],
+        "semester": {
+          "start": "2026-10-19",
+          "end": "2027-02-12"
+        }
+      },
+      "expected": {
+        "conflicts": [],
+        "needs_review": [
+          "chg-demo",
+          "chg-alternative"
+        ]
+      },
+      "policy_assumption": "待团队确认的验收口径：同一课次有两个冲突的官方来源时，仅待人工确认，不把两个候选时间当成确定承诺。"
+    }
+  ]
+}
