@@ -2906,6 +2906,29 @@ function boardPointSummary(counts) {
     .filter(([key]) => counts[key]).map(([key, label]) => `${label} ${counts[key]}`);
   return parts.join(" ");
 }
+async function practicePoint(point) {
+  try {
+    const attempt = await api("/practice/start", { point: point.id });
+    const answerBox = h("textarea", { class: "field", rows: 4, "aria-label": "你的答案" });
+    const prior = attempt.profile.attempts ? h("p", { class: "muted" },
+      "上次记录 · " + Math.round(attempt.profile.mastery * 100) + "% · " + attempt.profile.attempts + " 次自评") : null;
+    if (!await confirmDialog(attempt.title, [prior, h("p", null, attempt.prompt), answerBox], "查看参考答案")) return;
+    const result = await api("/practice/reveal", { id: attempt.id });
+    const selection = h("select", { class: "field", "aria-label": "自评结果" },
+      h("option", { value: "" }, "请选择自评结果"),
+      h("option", { value: "correct" }, "答对"),
+      h("option", { value: "review" }, "待复习"));
+    const submitted = await confirmDialog("核对答案",
+      [h("p", null, result.answer), answerBox.value ? h("p", { class: "muted" }, "你的答案：" + answerBox.value) : null,
+        selection], "记录自评");
+    if (!submitted || !selection.value) return;
+    const profile = await api("/practice/submit", { id: attempt.id, correct: selection.value === "correct" });
+    await confirmDialog("学习画像", [h("p", null, "估计掌握度 " + Math.round(profile.mastery * 100) + "%"),
+      h("p", { class: "muted" }, profile.attempts + " 次自评 · 建议回到原讲义核对这一知识点。"),
+      profile.ability === null ? null : h("p", { class: "muted" }, "课程能力估计 " + profile.ability.toFixed(2))], "完成");
+  } catch (e) { toast(e.message, true); }
+}
+
 function boardPoints(row, changed) {
   if (row.points === null) return h("div", { class: "board-points-todo muted small" }, "知识点待整理");
   if (!row.points.length) return null;
@@ -2935,7 +2958,8 @@ function boardPoints(row, changed) {
       return h("div", { class: "board-point" },
         h("div", { class: "pt-text" }, h("span", null, point.title), pages ? h("span", { class: "muted small" }, " " + pages) : null,
           point.detail ? h("div", { class: "muted small" }, point.detail) : null),
-        h("div", { class: "pt-marks", role: "group", "aria-label": `${point.title}：会不会` }, buttons));
+        h("div", { class: "pt-marks", role: "group", "aria-label": `${point.title}：会不会` }, buttons,
+          button("练习", () => practicePoint(point), "btn ghost tiny")));
     }));
   box.addEventListener("toggle", () => boardStore(key, box.open ? "1" : "0"));
   return box;

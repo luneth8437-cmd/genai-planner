@@ -45,6 +45,7 @@ from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
+import adaptive_practice
 import artemis_checks
 import conflict_engine
 import course_board
@@ -248,6 +249,18 @@ class Api:
             except course_board.BoardError as exc:
                 raise BadRequest(str(exc))
         return await run_in_threadpool(work)
+
+    async def practice_start(self, request: Request):
+        data = await self.body(request)
+        return await self.planned(adaptive_practice.start, self.map_path, data.get("point"))
+
+    async def practice_reveal(self, request: Request):
+        data = await self.body(request)
+        return await self.planned(adaptive_practice.reveal, data.get("id"))
+
+    async def practice_submit(self, request: Request):
+        data = await self.body(request)
+        return await self.planned(adaptive_practice.submit, data.get("id"), data.get("correct"))
 
     async def board_dismiss(self, request: Request):
         """漏录检查: the user says a flagged date is not an assessment (writes 漏录忽略.json only)."""
@@ -793,6 +806,9 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/board", _endpoint(api.board)),
         Route("/api/board/mark", _endpoint(api.board_mark), methods=["POST"]),
         Route("/api/board/dismiss", _endpoint(api.board_dismiss), methods=["POST"]),
+        Route("/api/practice/start", _endpoint(api.practice_start), methods=["POST"]),
+        Route("/api/practice/reveal", _endpoint(api.practice_reveal), methods=["POST"]),
+        Route("/api/practice/submit", _endpoint(api.practice_submit), methods=["POST"]),
         Route("/api/board/point", _endpoint(api.board_point), methods=["POST"]),
         Route("/api/plan", _endpoint(api.plan)),
         Route("/api/date-review", _endpoint(api.date_review)),
