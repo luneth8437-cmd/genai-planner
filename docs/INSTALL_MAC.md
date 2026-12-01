@@ -9,7 +9,7 @@
 ```bash
 mkdir -p "$HOME/TUM"
 cd "$HOME/TUM"
-git clone --branch mac --single-branch https://github.com/luneth8437-cmd/genai-planner.git
+git clone https://github.com/luneth8437-cmd/genai-planner.git
 cd genai-planner
 
 uv venv --python 3.12
@@ -49,6 +49,7 @@ open -e ../课程对照表.md
 ```
 
 页面会在默认浏览器打开。关闭启动用的终端窗口，或在窗口中按 Control+C，即可停止服务。
+选课计划由浏览器按网址保存。默认地址是 `http://127.0.0.1:47823/planner/`。如果重复启动后换了端口，回到原本的浏览器和网址就能看到此前保存的选课计划。
 
 首次使用 **选课规划** 前，用 [Node.js](https://nodejs.org/) 22.12 或更新的受支持版本构建一次。
 

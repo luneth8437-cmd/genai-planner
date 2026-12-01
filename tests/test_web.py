@@ -288,6 +288,9 @@ class WebTest(unittest.TestCase):
                 self.assertEqual(request(app, "GET", "/api/deadlines", headers=headers)[0], 403)
         self.assertEqual(self.calls, [])
         self.assertEqual(request(app, "GET", "/api/deadlines", headers=mine)[0], 200)
+        status, response_headers, body = request(app, "GET", "/api/ping", headers=mine)
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+        self.assertNotIn("x-planner-default-origin", response_headers)
         self.assertEqual(request(app, "GET", "/api/deadlines", headers={**mine, "host": "pc"})[0], 200)
         self.assertEqual(request(app, "GET", "/", headers={"host": "pc.tail0.ts.net"})[0], 403)
         self.assertEqual(request(app, "GET", "/", headers={"host": "pc.tail0.ts.net",
@@ -310,7 +313,9 @@ class WebTest(unittest.TestCase):
 
     def test_ping_is_a_credential_free_mode_probe(self):
         host_only = {"host": f"127.0.0.1:{PORT}"}
-        self.assertEqual(self.get("/api/ping", headers=host_only), (200, {"ok": True}))
+        status, headers, body = request(self.app, "GET", "/api/ping", headers=host_only)
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+        self.assertEqual(headers["x-planner-default-origin"], "http://127.0.0.1:47823")
         self.assertEqual(self.get("/api/ping", headers={**GOOD, "origin": f"http://127.0.0.1:{PORT}"})[0], 200)
         # Host and Origin checks still apply, and other /api routes still need the token.
         self.assertEqual(self.get("/api/ping", headers={"host": "rebind.example"})[0], 403)

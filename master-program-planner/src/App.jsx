@@ -313,7 +313,7 @@ function App() {
       return false;
     }
   });
-  const [helperMode, setHelperMode] = useState('checking');
+  const [helper, setHelper] = useState(null);
   const [poolFilter, setPoolFilter] = useState('All');
   const [poolSearch, setPoolSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -370,20 +370,20 @@ function App() {
   }, [hasProgramming]);
 
   useEffect(() => {
-    // Same-origin probe: the helper answers /api/ping without a token, a plain static
-    // host does not. Never block first paint on it; hide the entry until it resolves.
+    // Let the planner open immediately and show the helper entry once it is available.
     let active = true;
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 1500);
 
     fetch('/api/ping', { signal: controller.signal, credentials: 'omit' })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((payload) => {
-        if (active) setHelperMode(payload?.ok === true ? 'local' : 'static');
+      .then(async (response) => {
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (active && payload?.ok === true) {
+          setHelper({ defaultOrigin: response.headers.get('x-planner-default-origin') });
+        }
       })
-      .catch(() => {
-        if (active) setHelperMode('static');
-      })
+      .catch(() => null)
       .finally(() => window.clearTimeout(timer));
 
     return () => {
@@ -640,7 +640,7 @@ function App() {
       className="app-shell min-h-screen bg-slate-50 text-slate-900"
       style={{ width: '100%', maxWidth: '100%', minWidth: 0, margin: '0 auto', boxSizing: 'border-box', fontFamily: 'system-ui, sans-serif' }}
     >
-      {helperMode === 'local' && (
+      {helper && (
         <nav aria-label="界面切换" style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '10px' }}>
           <a
             href="/"
@@ -661,6 +661,12 @@ function App() {
             ← 学习助手
           </a>
         </nav>
+      )}
+      {helper?.defaultOrigin && helper.defaultOrigin !== window.location.origin && (
+        <p className="planner-address-notice" lang="zh-CN" role="status">
+          当前地址单独保存选课记录。查看已有计划时，请用原来的浏览器和网址。
+          默认地址为 <strong>{helper.defaultOrigin}</strong>。
+        </p>
       )}
 
       <h1 style={{ textAlign: 'center', color: '#0f172a', marginBottom: '12px' }}>MMDT Two-Tier Semester Planner</h1>

@@ -132,6 +132,17 @@ code {
   padding: 20px 0 28px;
 }
 
+.planner-address-notice {
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1e3a8a;
+  font-size: 0.875rem;
+  text-align: left;
+}
+
 .current-semester-panel {
   display: flex;
   align-items: center;

@@ -2,7 +2,9 @@ name: Mac and Windows compatibility
 
 on:
   push:
-    branches: [mac]
+    branches: [main, mac]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
@@ -45,6 +47,8 @@ jobs:
           npm ci
           npm run lint
           npm run build
+      - name: Build release ZIP from the checked-out commit
+        run: '"$PLANNER_PYTHON" -I -B extras/package_release.py --output "$RUNNER_TEMP/genai-planner.zip"'
       - name: Check native Keychain, Trash and Mac launcher
         if: runner.os == 'macOS'
         run: '"$PLANNER_PYTHON" -I -B tests/macos_smoke.py'
