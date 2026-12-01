@@ -123,12 +123,16 @@
 - **每晚学习计划**：每晚 23:30 由 Claude / Codex 定时任务同步课件、读公告、出 Java 练习题，生成第二天的计划；白天还可以再检查一次截止日期。
   见 [docs/nightly-plan/](docs/nightly-plan/README.md)。
 - **ChatGPT 只读**：通过 OpenAI 官方安全隧道在 ChatGPT 网页版里查询，只开放查看类工具。
-- **在 Mac / iPad 上打开**：经 Tailscale 访问 Windows 上的面板，只放行你自己的账号。
+- **从另一台设备远程打开**：经 Tailscale 访问 Windows 上的面板，只放行你自己的账号。
 - **Moodle 保持登录**：油猴脚本 `extras/tum-moodle-keepalive.user.js`。
 
 完整用法见 [docs/USAGE.md](docs/USAGE.md)。
 
 ## 安装
+
+**macOS** 可在本机运行两个界面，见 [Mac 安装与启动](docs/INSTALL_MAC.md)。
+
+### Windows
 
 需要：Windows 10/11、TUM 账号、[Git](https://git-scm.com/download/win)、[uv](https://docs.astral.sh/uv/)（Python 管理工具，会自动装好
 Python 3.12）。想用 AI 的话，再装 [Claude Code](https://docs.claude.com/en/docs/claude-code) 或 [Codex](https://github.com/openai/codex) 之一。
@@ -199,7 +203,7 @@ D:\TUM\                      ← 学习根目录（可以是任何文件夹）
 ## 安全与隐私
 
 - **只读**：不交作业、不发帖、不报名、不改任何网站设置。
-- 账号、密码和（可选的）TOTP 种子只存在 **Windows 凭据管理器**；登录会话只在内存里，不写文件、不进日志，错误信息会遮住会话值。
+- 账号、密码和（可选的）TOTP 种子只存在系统凭据库（**Windows 凭据管理器**或 **macOS 钥匙串**）；登录会话只在内存里，不写文件、不进日志，错误信息会遮住会话值。
 - 程序只连接 `www.moodle.tum.de`、登录用的 `login.tum.de` 和 `tumidp.lrz.de`、`artemis.tum.de`，以及 TUMonline 令牌接口
   （`campus.tum.de` 上几个只读的 `wbservicesbasic` 函数，不用密码，令牌也存在凭据管理器）；网页里其他网站的链接会被拒绝。
 - 登录被拒绝时立即停止，不会反复尝试（避免账号被锁）。
@@ -223,7 +227,7 @@ D:\TUM\                      ← 学习根目录（可以是任何文件夹）
 - **Artemis 发来“新登录”邮件**：每次小助理重启后第一次用 Artemis 都会登录一次，属正常；可在 Artemis 通知设置里关掉。
 - **课程颜色是灰色**：网页里的课程颜色按课程代号写在 `web/app.js` 的 `COURSE_CLASSES`，别的课显示默认颜色，可以自己加。
 - **访问 `/planner/` 只看到说明页**：还没构建，按「首次构建选课规划」执行一次；发行包用户请确认用的是带 `dist/` 的发行包。
-- **macOS / Linux**：暂不支持（下载、同步、凭据和快捷方式依赖 Windows）。
+- **macOS**：完成 [Mac 安装](docs/INSTALL_MAC.md)后，双击 `moodle-ui.command` 启动。Linux 暂无完整安装流程。
 
 ## 开发
 
@@ -238,7 +242,7 @@ genai-planner/
 ├── extras/         油猴脚本
 ├── tum_moodle_auto.py   入口：所有命令（setup、test、mcp、ui……）
 ├── planner.py · practice.py · study_check.py · conflict_engine.py   本地计划与冲突检测入口
-└── moodle-ui.bat · chatgpt-bridge.bat          双击启动
+└── moodle-ui.bat · moodle-ui.command           双击启动
 ```
 
 根目录的五个 `.py` 是入口，代码都在 `src/`。快捷方式、MCP 配置和定时任务都按这几个文件名调用。完整清单见

@@ -5,7 +5,7 @@
 开源个人工具（MIT，仓库 `tum-study-helper`）：让 AI 助手（Claude Code、Codex 等）通过 MCP 访问用户**自己的** TUM Moodle
 （https://www.moodle.tum.de）：列课程、看课程结构和标签、读页面与表格、下载或同步文件、查截止日期、成绩和作业状态。
 另外支持 **Artemis**（https://artemis.tum.de）：有些课的课件只放在 Artemis 上，可列课程、讲座附件，下载或同步。
-每个人在自己的 Windows 电脑上运行一份，只访问自己的账号，不是多用户服务。使用说明见 `README.md`，
+每个人在自己的 Windows 或 Mac 电脑上运行一份，只访问自己的账号，不是多用户服务。使用说明见 `README.md`，
 安装见 `docs/INSTALL.md`（手动）和 `docs/AI_INSTALL.md`（让 Claude Code / Codex 代为安装配置）。
 
 **个人说明**：如果项目里有 `AGENTS.local.md`（各人本机的路径、账号、定时任务、个人流程，已在 `.gitignore` 里，不进仓库），
@@ -149,8 +149,9 @@ TUM ID、Tailscale 地址、个人课表和计划都写进 `AGENTS.local.md`。�
 
 ## 运行环境
 
-- **只支持 Windows 10/11**（凭据管理器、命名 mutex、不覆盖的重命名、回收站、快捷方式都用 Windows API；预览和只读查询在别的系统上
-  可能能跑，但下载和同步会拒绝）。
+- **Windows 10/11 和 macOS** 可运行学习助手。Mac 安装见 `docs/INSTALL_MAC.md`：
+  用 `.venv/bin/python`，双击 `moodle-ui.command` 或在终端运行 `ui`；凭据存系统钥匙串。
+  两个平台的课件最终写入都要原子拒绝覆盖，同步移除的旧版进系统回收站或废纸篓。
 - Python：项目自己的 `.venv\Scripts\python.exe`（Python 3.12+，`uv venv --python 3.12` 后 `uv pip install -r requirements.txt`），
   依赖见 `requirements.txt`：`pymoodlekit 0.1.1`、`requests`、`beautifulsoup4`、`keyring`、`pyotp`、`mcp`（>=2，
   `mcp.server.mcpserver.MCPServer`）、`pywin32`。需要新依赖时先问用户，加进 `requirements.txt` 并装进 `.venv`，不要往别的 Python 里装。
@@ -166,7 +167,7 @@ TUM ID、Tailscale 地址、个人课表和计划都写进 `AGENTS.local.md`。�
 - 不是所有环境都能联网；沙箱禁网时，联网测试交给用户在本机运行。
 
 ```
-python -I tum_moodle_auto.py setup   # 交互式：TUM ID、密码、可选 TOTP 种子 → Windows 凭据管理器
+python -I tum_moodle_auto.py setup   # 交互式：TUM ID、密码、可选 TOTP 种子 → 系统凭据库
 python -I tum_moodle_auto.py test    # 真实登录一次并统计课程数（需联网 + 已存凭据）
 python -I tum_moodle_auto.py setup-tumonline [--new]  # 申请 TUMonline 令牌（存进凭据管理器；TUMonline 发邮件，需在网页激活）
 python -I tum_moodle_auto.py test-tumonline  # 检查令牌是否激活、各项权限，只打印条数
@@ -502,7 +503,7 @@ python -I tum_moodle_auto.py chatgpt        # 前台运行 tunnel-client（chatg
 
 ## 安全规则（必须遵守）
 
-- 凭据只放在 Windows 凭据管理器（服务名 `tum-moodle-sso`：`username`、`<用户名>`→密码、`totp_secret`、`tumonline_token`）。
+- 凭据只放在 Windows 凭据管理器或 macOS 钥匙串。`tum-moodle-sso` 保存当前账号及各账号密码。新写入的 TOTP 和 TUMonline 令牌按账号存储，旧条目只供升级前的账号读取。
   **绝不**写入文件、日志、测试输出或 git；**不要**读取并打印 keyring 里的值。
 - Moodle 会话 cookie 和 `sesskey` 只放在内存：不落盘、不打印、不出现在错误信息里。
 - 工具默认**只读**。交作业、发帖、改设置等写操作，未经用户明确要求不要实现。

@@ -136,12 +136,16 @@ Walking and cycling times come from a local reference table. See [the conflict d
   See [docs/nightly-plan/](docs/nightly-plan/README.md).
 - **Read-only ChatGPT**: query through OpenAI's official secure tunnel from the ChatGPT web UI, exposing only
   read tools.
-- **Open on Mac / iPad**: reach the Windows panel through Tailscale, allowing only your own account.
+- **Open from another device**: reach the Windows panel through Tailscale, allowing only your own account.
 - **Keep Moodle signed in**: the Tampermonkey userscript `extras/tum-moodle-keepalive.user.js`.
 
 Full usage is in [docs/USAGE.md](docs/USAGE.md).
 
 ## Install
+
+**macOS** can run both interfaces locally. See the [macOS setup guide](docs/INSTALL_MAC.md).
+
+### Windows
 
 Requirements: Windows 10/11, a TUM account, [Git](https://git-scm.com/download/win) and
 [uv](https://docs.astral.sh/uv/) (Python manager; it installs Python 3.12 for you). To use AI, also install
@@ -218,7 +222,7 @@ If the project does not live under the study root, set the user environment vari
 ## Security and privacy
 
 - **Read-only**: no submitting assignments, no posting, no registration, no changing any website setting.
-- Account, password and the optional TOTP seed live only in the **Windows Credential Manager**; the login session
+- Account, password and the optional TOTP seed live in the system credential store (**Windows Credential Manager** or **macOS Keychain**); the login session
   stays in memory, never touches files or logs, and error messages mask session values.
 - The program connects only to `www.moodle.tum.de`, `login.tum.de` and `tumidp.lrz.de` for login, `artemis.tum.de`,
   and the TUMonline token API (a few read-only `wbservicesbasic` functions on `campus.tum.de`; no password, and the
@@ -251,7 +255,7 @@ It reads local files and calls local accounts, so it only runs on your machine.
   the default colour, and you can add your own.
 - **`/planner/` only shows an explanation page**: it has not been built yet; follow "First build of the Course
   Planner", or make sure a release package with `dist/` is being used.
-- **macOS / Linux**: not supported (downloads, sync, credentials and shortcuts depend on Windows).
+- **macOS**: after [setup](docs/INSTALL_MAC.md), double-click `moodle-ui.command`. Linux has no complete installation flow.
 
 ## Development
 
@@ -266,7 +270,7 @@ genai-planner/
 ├── extras/         Tampermonkey userscript
 ├── tum_moodle_auto.py   entry point: every command (setup, test, mcp, ui, …)
 ├── planner.py · practice.py · study_check.py · conflict_engine.py   local planning and conflicts
-└── moodle-ui.bat · chatgpt-bridge.bat          double-click launchers
+└── moodle-ui.bat · moodle-ui.command           double-click launchers
 ```
 
 The five `.py` files in the root are entry points. Code lives in `src/`. Shortcuts, MCP configuration and

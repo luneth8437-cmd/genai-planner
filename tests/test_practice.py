@@ -58,13 +58,18 @@ class PracticeTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.folder.rglob("*")),
                          sorted(["src", "test", "答案", "Sum.java", "SumTest.java", "Sum.java"]))  # nothing written
 
-    def test_runner_is_ascii_crlf_and_never_overwritten(self):
+    def test_runner_matches_platform_and_is_never_overwritten(self):
         runner = practice.write_runner(self.folder)
         data = runner.read_bytes()
-        self.assertTrue(data.startswith(b"@echo off\r\n"))
-        self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
-        data.decode("ascii")
-        self.assertIn(b'"%~dp0."', data)
+        if sys.platform == "darwin":
+            self.assertTrue(os.access(runner, os.X_OK))
+            self.assertTrue(data.startswith(b"#!/bin/bash\n"))
+            self.assertIn(b'"$(dirname -- "$0")"', data)
+        else:
+            self.assertTrue(data.startswith(b"@echo off\r\n"))
+            self.assertNotIn(b"\n", data.replace(b"\r\n", b""))
+            data.decode("ascii")
+            self.assertIn(b'"%~dp0."', data)
         with self.assertRaises(FileExistsError):
             practice.write_runner(self.folder)
 
