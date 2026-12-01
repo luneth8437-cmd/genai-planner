@@ -92,6 +92,13 @@
 你在页面上勾「完成 / 一半 / 没做」，没做完的自动顺延，欠账和本周进度实时更新。右侧「即将到来」按天数倒数近期的测验和截止，
 也合并了 Moodle 日历里的事项。以前每天的计划和打勾记录都保留在「历史计划」里。
 
+### 冲突与变更
+
+课程调课、换教室或取消时，「冲突与变更」页会检查时间重叠、步行和骑车通勤时间，以及受影响的预习任务。
+每条建议附带通知来源和原文。信息不全的通知进入待人工确认队列。通勤时间来自本机参考表。[使用说明](docs/USAGE.md#冲突与变更调课通知)
+
+![冲突与变更页显示通勤时间和冲突建议](https://github.com/user-attachments/assets/e6902f29-e721-4ecc-879d-3342f5156d21)
+
 ### 其他
 
 - **浅色 / 深色**两套主题，右上角切换；选课规划跟随同一设置。
@@ -259,6 +266,12 @@ Compress-Archive -Path $items.FullName -DestinationPath ..\genai-planner.zip -Fo
 
 确认压缩包里有 `master-program-planner\dist\index.html` 和 `dist\assets\`，且不含 `master-program-planner\node_modules`。
 解压到干净目录后直接运行 `tum_moodle_auto.py ui`，访问 `/planner/` 应正常显示，全程不需要 Node。
+
+## 项目来源
+
+学习助手来自 [jiangsykk13/tum-study-helper](https://github.com/jiangsykk13/tum-study-helper)。
+MMDT 选课规划来自 [omaewamoushindei/tum-mmdt-planner](https://github.com/omaewamoushindei/tum-mmdt-planner)。
+TseRainTse 接入了选课规划，并贡献了课程冲突检测和通勤时间参考表。
 
 ## 许可证
 

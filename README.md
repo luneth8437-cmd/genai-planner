@@ -107,6 +107,15 @@ unfinished work carries over automatically, and the backlog and weekly progress 
 on the right counts down recent tests and deadlines and also merges items from the Moodle calendar. Plans and tick
 records from previous days stay under "History".
 
+### Schedule conflicts and changes
+
+When teaching moves, changes rooms, or is cancelled, the Schedule Changes page checks the affected timetable and work.
+It shows overlaps, walking or cycling time between locations, and study tasks that depend on the moved class.
+Each suggestion includes the notice and its source. Incomplete or unverified notices go to a review queue.
+Walking and cycling times come from a local reference table. See [the conflict detection guide](docs/USAGE.md#冲突与变更调课通知).
+
+![Schedule Changes page with commute times and conflict suggestions](https://github.com/user-attachments/assets/e6902f29-e721-4ecc-879d-3342f5156d21)
+
 ### Other
 
 - **Light / dark** themes, switched in the top right; Course Planner follows the same setting.
@@ -295,6 +304,12 @@ Compress-Archive -Path $items.FullName -DestinationPath ..\genai-planner.zip -Fo
 Check that the archive contains `master-program-planner\dist\index.html` and `dist\assets\`, and no
 `master-program-planner\node_modules`. After extracting to a clean folder, run `tum_moodle_auto.py ui`; `/planner/`
 should render normally without Node at any point.
+
+## Credits
+
+The study helper started in [jiangsykk13/tum-study-helper](https://github.com/jiangsykk13/tum-study-helper).
+The MMDT course planner started in [omaewamoushindei/tum-mmdt-planner](https://github.com/omaewamoushindei/tum-mmdt-planner).
+TseRainTse integrated the course planner and contributed schedule conflict detection and the commute reference table.
 
 ## License
 

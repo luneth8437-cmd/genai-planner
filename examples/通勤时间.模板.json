@@ -1,0 +1,37 @@
+{
+  "说明": "跨地点通勤时间参考表。数值由你在路线规划工具里分别查「步行」「骑车」后人工录入；本文件只是离线参考值，运行时不联网、不调用任何地图服务、也不含密钥。地点名要和 安排基线.json / 变更.json 里的 location 一致（不一致就写进 aliases）。",
+  "version": 1,
+  "timezone": "Europe/Berlin",
+  "source": "人工测量（步行 / 骑车路线规划，离线录入）",
+  "measured_at": "2026-12-01",
+  "default_mode": "walk",
+  "safety_buffer_minutes": 3,
+  "fallback_minutes": 20,
+  "locations": {
+    "HN · Campus": {"name": "TUM Campus Heilbronn · Weipertstr. 8-10", "note": "讲授课/习题课常用"},
+    "HN · Bildungscampus": {"name": "Bildungscampus 2 / 9（D、L 楼、Aula、Mensa）", "note": "创业课、图书馆"},
+    "HN · Bahnhof": {"name": "Heilbronn Hauptbahnhof", "note": "走读生进城/回家"},
+    "HN · Experimenta": {"name": "Experimenta / Parkhaus Bahnhofstraße", "note": "研讨课、停车点"},
+    "HN · Wohnheim W27": {"name": "Studentenwohnheim Wilhelmstraße 27", "note": "CampusRad 租车点"}
+  },
+  "aliases": {
+    "Campus": "HN · Campus",
+    "Bildungscampus": "HN · Bildungscampus",
+    "Bahnhof": "HN · Bahnhof",
+    "Hbf": "HN · Bahnhof",
+    "Experimenta": "HN · Experimenta",
+    "W27": "HN · Wohnheim W27"
+  },
+  "matrix": {
+    "HN · Bahnhof|HN · Bildungscampus": {"walk": 15, "bike": 7, "source": "TUM Campus Heilbronn 学生手册（官方）：步行 15 分 / 骑车 7 分"},
+    "HN · Bahnhof|HN · Campus": {"walk": 18, "bike": 8, "source": "示例值，请按路线规划实测替换"},
+    "HN · Bahnhof|HN · Experimenta": {"walk": 6, "bike": 3, "source": "示例值，请按路线规划实测替换"},
+    "HN · Bahnhof|HN · Wohnheim W27": {"walk": 9, "bike": 4, "source": "示例值，请按路线规划实测替换"},
+    "HN · Bildungscampus|HN · Campus": {"walk": 12, "bike": 5, "source": "示例值，请按路线规划实测替换"},
+    "HN · Bildungscampus|HN · Experimenta": {"walk": 10, "bike": 4, "source": "官方手册：步行约 10 分钟；骑车为示例值"},
+    "HN · Bildungscampus|HN · Wohnheim W27": {"walk": 14, "bike": 6, "source": "示例值，请按路线规划实测替换"},
+    "HN · Campus|HN · Experimenta": {"walk": 22, "bike": 9, "source": "示例值，请按路线规划实测替换"},
+    "HN · Campus|HN · Wohnheim W27": {"walk": 16, "bike": 7, "source": "示例值，请按路线规划实测替换"},
+    "HN · Experimenta|HN · Wohnheim W27": {"walk": 11, "bike": 5, "source": "示例值，请按路线规划实测替换"}
+  }
+}

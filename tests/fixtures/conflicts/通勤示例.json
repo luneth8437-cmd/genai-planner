@@ -1,0 +1,115 @@
+{
+  "说明": "脱敏虚构演示：4 条调课通知 + 5 门固定安排 + 一份步行/骑车通勤参考表。步行15/骑车7（Bahnhof↔Bildungscampus）与步行10（Bildungscampus↔Experimenta）来自 TUM Campus Heilbronn 官方学生手册，其余为示例值，需实测替换。",
+  "semester": {"start": "2026-10-19", "end": "2027-02-12"},
+  "special_dates": {},
+  "commute": {
+    "version": 1,
+    "timezone": "Europe/Berlin",
+    "source": "人工测量（步行 / 骑车路线规划，离线录入）",
+    "measured_at": "2026-12-01",
+    "default_mode": "walk",
+    "safety_buffer_minutes": 3,
+    "fallback_minutes": 20,
+    "locations": {
+      "HN · Campus": {"name": "TUM Campus Heilbronn · Weipertstr. 8-10"},
+      "HN · Bildungscampus": {"name": "Bildungscampus 2 / 9（D、L 楼、Aula、Mensa）"},
+      "HN · Bahnhof": {"name": "Heilbronn Hauptbahnhof"},
+      "HN · Experimenta": {"name": "Experimenta / Parkhaus Bahnhofstraße"}
+    },
+    "aliases": {"Campus": "HN · Campus", "Bildungscampus": "HN · Bildungscampus", "Bahnhof": "HN · Bahnhof", "Experimenta": "HN · Experimenta"},
+    "matrix": {
+      "HN · Bahnhof|HN · Bildungscampus": {"walk": 15, "bike": 7, "source": "TUM Campus Heilbronn 学生手册（官方）：步行 15 分 / 骑车 7 分"},
+      "HN · Bahnhof|HN · Campus": {"walk": 18, "bike": 8, "source": "示例值，请按路线规划实测替换"},
+      "HN · Bahnhof|HN · Experimenta": {"walk": 6, "bike": 3, "source": "示例值，请按路线规划实测替换"},
+      "HN · Bildungscampus|HN · Campus": {"walk": 12, "bike": 5, "source": "示例值，请按路线规划实测替换"},
+      "HN · Bildungscampus|HN · Experimenta": {"walk": 10, "bike": 4, "source": "官方手册：步行约 10 分钟；骑车为示例值"},
+      "HN · Campus|HN · Experimenta": {"walk": 22, "bike": 9, "source": "示例值，请按路线规划实测替换"}
+    }
+  },
+  "changes": [
+    {
+      "id": "chg-001",
+      "course_key": "INHN0004",
+      "title": "离散结构 讲授课",
+      "type": "reschedule",
+      "scope": "once",
+      "group": "Group B",
+      "original": {"date": "2026-12-01", "start": "10:00", "end": "12:00", "location": "HN · Campus"},
+      "new": {"date": "2026-12-03", "start": "14:00", "end": "16:00", "location": "HN · Campus"},
+      "source": "artemis:announcements-626",
+      "url": "https://artemis.tum.de/courses/626/messages",
+      "quote": "Die Vorlesung am 01.12. wird auf den 03.12., 14:00 verschoben.",
+      "confidence": 0.92,
+      "confirmed_by": "tutor",
+      "observed_at": "2026-11-27T13:30:00+01:00",
+      "anchor_tasks": [{"id": "t-prep", "date": "2026-12-01", "title": "预习 L05"}],
+      "deadlines": []
+    },
+    {
+      "id": "chg-003",
+      "course_key": "INHN0012",
+      "title": "信息系统 习题课",
+      "type": "reschedule",
+      "scope": "once",
+      "original": {"date": "2026-12-08", "start": "16:00", "end": "18:00", "location": "HN · Bildungscampus"},
+      "new": {"date": "2026-12-10", "start": "10:00", "end": "11:30", "location": "HN · Campus"},
+      "source": "moodle:100003",
+      "url": "https://www.moodle.tum.de/course/view.php?id=100003",
+      "quote": "Die Übung am 08.12. entfällt und wird auf Do 10.12., 10:00–11:30 (Weipertstr.) verlegt.",
+      "confidence": 0.95,
+      "confirmed_by": "professor",
+      "observed_at": "2026-11-28T09:10:00+01:00",
+      "anchor_tasks": [],
+      "deadlines": []
+    },
+    {
+      "id": "chg-004",
+      "course_key": "INHN0007",
+      "title": "算法与数据结构 讲授课",
+      "type": "reschedule",
+      "scope": "once",
+      "original": {"date": "2026-12-04", "start": "10:00", "end": "11:30", "location": "HN · Campus"},
+      "new": {"date": "2026-12-11", "start": "10:00", "end": "11:30", "location": "HN · Campus"},
+      "source": "tumonline:reschedule-77",
+      "url": "https://campus.tum.de/tumonline/ee/ui/ca2/app/desktop/#/planner",
+      "quote": "Vorlesung vom 04.12. wird auf Fr 11.12., 10:00 verlegt (Raum Weipertstr. 8).",
+      "confidence": 0.88,
+      "confirmed_by": "tutor",
+      "observed_at": "2026-11-29T17:45:00+01:00",
+      "anchor_tasks": [],
+      "deadlines": []
+    },
+    {
+      "id": "chg-002",
+      "course_key": "INHN0011",
+      "title": "数据库基础 习题课",
+      "type": "reschedule",
+      "scope": "once",
+      "original": {"date": "2026-12-08", "start": "16:00", "end": "18:00", "location": "HN · Campus"},
+      "new": {"date": "2026-12-09", "start": "16:00", "end": "18:00", "location": "HN · Campus"},
+      "source": "gmail:tum",
+      "url": null,
+      "quote": "听说下周的习题课可能换到周三",
+      "confidence": 0.30,
+      "confirmed_by": "student",
+      "anchor_tasks": [],
+      "deadlines": []
+    }
+  ],
+  "commitments": [
+    {"id": "c-mgthn0133-lecture", "type": "class", "course_key": "MGTHN0133", "title": "创业与家族企业 授课", "weekday": 3, "start": "14:00", "end": "16:00", "location": "HN · Bildungscampus", "recurrence": "weekly"},
+    {"id": "c-inhn0004-lecture", "type": "class", "course_key": "INHN0004", "title": "离散结构 讲授课", "weekday": 1, "start": "10:00", "end": "12:00", "location": "HN · Campus", "recurrence": "weekly", "group": "Group B"},
+    {"id": "c-inhn0011-exercise", "type": "class", "course_key": "INHN0011", "title": "数据库基础 习题课", "weekday": 1, "start": "16:00", "end": "18:00", "location": "HN · Bildungscampus", "recurrence": "weekly"},
+    {"id": "c-dse-seminar", "type": "class", "course_key": "INHN0020", "title": "数据工程 研讨课", "weekday": 3, "start": "11:45", "end": "13:00", "location": "HN · Bahnhof", "recurrence": "weekly"},
+    {"id": "c-writing", "type": "class", "course_key": "MGTHN0140", "title": "学术写作 辅导", "weekday": 4, "start": "11:35", "end": "12:30", "location": "HN · Experimenta", "recurrence": "weekly"}
+  ],
+  "expected": {
+    "blocking": 2,
+    "warning": 2,
+    "needs_review": 1,
+    "opportunities": 3,
+    "r2_warning": 1,
+    "r2_blocking": 1,
+    "rules": ["R1_TIME_OVERLAP", "R2_COMMUTE", "R4_ANCHOR_BROKEN"]
+  }
+}

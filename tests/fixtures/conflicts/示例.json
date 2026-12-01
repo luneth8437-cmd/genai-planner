@@ -1,0 +1,67 @@
+{
+  "说明": "脱敏虚构样例：两条调课通知 + 一份安排基线。expected 是离线测试的断言目标。",
+  "semester": {"start": "2026-10-19", "end": "2027-02-12"},
+  "special_dates": {},
+  "changes": [
+    {
+      "id": "chg-001",
+      "course_key": "INHN0004",
+      "title": "离散结构 讲授课",
+      "type": "reschedule",
+      "scope": "once",
+      "group": "Group B",
+      "original": {"date": "2026-12-01", "start": "10:00", "end": "12:00", "location": "HN · Campus"},
+      "new": {"date": "2026-12-03", "start": "14:00", "end": "16:00", "location": "HN · Campus"},
+      "source": "artemis:announcements-626",
+      "url": "https://artemis.tum.de/courses/626/messages",
+      "quote": "Die Vorlesung am 01.12. wird auf den 03.12., 14:00 verschoben.",
+      "confidence": 0.92,
+      "confirmed_by": "tutor",
+      "observed_at": "2026-11-27T13:30:00+01:00",
+      "anchor_tasks": [{"id": "t-prep", "date": "2026-12-01", "title": "预习 L05"}],
+      "deadlines": []
+    },
+    {
+      "id": "chg-002",
+      "course_key": "INHN0011",
+      "title": "数据库基础 习题课",
+      "type": "reschedule",
+      "scope": "once",
+      "original": {"date": "2026-12-08", "start": "16:00", "end": "18:00", "location": "HN · Campus"},
+      "new": {"date": "2026-12-09", "start": "16:00", "end": "18:00", "location": "HN · Campus"},
+      "source": "gmail:tum",
+      "url": null,
+      "quote": "听说下周的习题课可能换到周三",
+      "confidence": 0.30,
+      "confirmed_by": "student",
+      "anchor_tasks": [],
+      "deadlines": []
+    }
+  ],
+  "commitments": [
+    {
+      "id": "c-mgthn0133-lecture",
+      "type": "class",
+      "course_key": "MGTHN0133",
+      "title": "创业与家族企业 授课",
+      "weekday": 3,
+      "start": "14:00",
+      "end": "16:00",
+      "location": "HN · Bildungscampus",
+      "recurrence": "weekly"
+    },
+    {
+      "id": "c-inhn0004-lecture",
+      "type": "class",
+      "course_key": "INHN0004",
+      "title": "离散结构 讲授课",
+      "weekday": 1,
+      "start": "10:00",
+      "end": "12:00",
+      "location": "HN · Campus",
+      "recurrence": "weekly",
+      "group": "Group B"
+    }
+  ],
+  "expected": {"blocking": 1, "needs_review": 1, "opportunities": 1, "rule": "R1_TIME_OVERLAP"}
+}

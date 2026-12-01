@@ -720,3 +720,28 @@ python -I tum_moodle_auto.py chatgpt        # 前台运行 tunnel-client（chatg
   的快捷方式（登录时后台启动）；加 `--tailscale` 时参数里再加 `--tailscale`。
   自动重启沿用 `sys.orig_argv`，参数保留。tailscale 没运行时只记一行日志，本机照常可用。
 - 测试 `tests/test_web.py::test_tailnet_requests_need_the_users_own_login_instead_of_the_token`。
+
+## 冲突检测规则引擎与通勤时间（2026-12-01 加入）
+
+- 模块 `src/conflict_engine.py`（入口 `conflict_engine.py`）与 `src/commute.py`。纯函数 `detect(changes, commitments, *, semester,
+  special_dates, commute_table)`；不联网、不调 LLM、不读凭据、不写文件。网页 `GET /api/conflicts` 只调 `report(root)` 实时计算，
+  **打开页面绝不产生写入**。
+- 数据在 `<学习根目录>\Planner\`：`安排基线.json`（用户维护，模板 `examples\安排基线.模板.json`）、`通勤时间.json`（可选，
+  地点对的步行/骑车分钟数，模板 `examples\通勤时间.模板.json`）、`变更.json`（归一化调课通知）、`冲突回执.json`（网页「标记已处理」）。
+  `report()` 额外读 `规划设定.md` 里「不排任务」的特殊日期。
+- 写操作只有三个，都是 POST 且必须 `confirm: true`：`/api/conflicts/ingest`（按 id 合并变更）、`/api/conflicts/ack`（只写回执）、
+  `/api/conflicts/commute`（合并实测通勤分钟数，只写 `通勤时间.json`）。一律用 `planner_lock` + `planner._write_json`，经过
+  `assert_safe_data` 脱敏。**不改 `计划\`、进度、课表，也不新增 MCP 工具**。
+- 变更来源前缀沿用 `moodle:`/`artemis:`/`tumonline:`/`gmail:`；链接只收白名单站点的 https，不含 token/sesskey。
+- 规则：R0 不确定（缺新时间/低置信/学生转述，只报待确认）、R1 时间重叠（半开区间）、R2 跨地点通勤（`commute.py` 按地点对查
+  步行/骑车分钟数 + `safety_buffer_minutes` 余量：步行来得及不报；步行来不及但骑车来得及报提醒并建议改骑车；两者都来不及才报阻断。
+  未配置通勤表或地点对未收录时退回固定 20 分钟缓冲，一律只提醒不阻断）、R3 来源矛盾、R4 锚点失效、R5 截止倒挂、
+  R6 整学期逐周展开、R7 释放时段（机会，不是冲突）、R8 睡眠/休息日/学期外。被替换的原安排用 `superseded()` 排除；冲突 id 用内容摘要保证幂等。
+- 通勤参考表是**离线静态数据**：数值由使用者在路线规划工具里人工查好后录入，运行时不联网、不调用地图服务、不内置任何地图密钥。
+  不要把调用在线地图 API 的功能加进来；若将来要在页面里画地图/路线，须先单独讨论地图数据源合规与密钥管理。
+- 时间统一按 `Europe/Berlin` 解释，内部用 (ISO 日期, 当天分钟数) 比较以避开 DST；不要写成固定 +01:00 的时间戳。
+- 测试 `tests/test_conflict_engine.py`（41 项）、`tests/test_commute.py`（14 项）、`tests/test_web_conflicts.py`（13 项），
+  样例 `tests/fixtures/conflicts/示例.json`、`tests/fixtures/conflicts/通勤示例.json`（Bahnhof↔Bildungscampus 步行 15/骑车 7
+  来自 TUM Campus Heilbronn 官方学生手册，其余为待实测示例值）。
+- 已知边界：正式计划里的任务只有 `minutes`、没有起止时刻，所以阶段 1 只对有明确时段的安排（课表、日历、考试）做时段级冲突，
+  任务层只做日期级锚点检查（R4/R5）。等排程器把任务时段化后再自动覆盖。

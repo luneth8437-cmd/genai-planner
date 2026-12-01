@@ -14,6 +14,9 @@ The study plan page reads the planner folder directly (planner.py) and never log
 in; its ticks are the only thing it writes, into that folder's 进度.json. The
 pomodoro timer and its statistics (focus.py) likewise only use 专注记录.json there,
 and the Artemis exercise page's own ticks (artemis_checks.py) only Artemis练习.json.
+The conflict page (conflict_engine.py) reads 安排基线.json, 通勤时间.json and 变更.json,
+recomputes locally without writing; after an explicit confirm it writes only
+冲突回执.json (acks) or 通勤时间.json (measured walk/bike minutes). GET never writes.
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 import artemis_checks
+import conflict_engine
 import course_board
 import course_map
 import focus
@@ -393,6 +397,28 @@ class Api:
         self.confirmed(data)
         return await self.focused(focus.import_records, data.get("data"))
 
+    # -- conflicts (deterministic, local, proposal-only) ----------------------
+
+    async def conflicts(self, request: Request):
+        """GET is a pure recompute: opening the page never creates or writes a file."""
+        return await self.planned(conflict_engine.report)
+
+    async def conflicts_ingest(self, request: Request):
+        data = await self.body(request)
+        self.confirmed(data)
+        return await self.planned(conflict_engine.ingest, data.get("changes"))
+
+    async def conflicts_ack(self, request: Request):
+        data = await self.body(request)
+        self.confirmed(data)
+        return await self.planned(conflict_engine.ack, data.get("ids"))
+
+    async def conflicts_commute(self, request: Request):
+        """Import measured walk/bike minutes; only writes 通勤时间.json, after confirm."""
+        data = await self.body(request)
+        self.confirmed(data)
+        return await self.planned(conflict_engine.import_commute, data.get("entries"))
+
     async def deadlines(self, request: Request):
         try:
             days = int(request.query_params.get("days", "30"))
@@ -711,6 +737,10 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/focus/records/delete", _endpoint(api.focus_delete), methods=["POST"]),
         Route("/api/focus/export", _endpoint(api.focus_export)),
         Route("/api/focus/import", _endpoint(api.focus_import), methods=["POST"]),
+        Route("/api/conflicts", _endpoint(api.conflicts)),
+        Route("/api/conflicts/ingest", _endpoint(api.conflicts_ingest), methods=["POST"]),
+        Route("/api/conflicts/ack", _endpoint(api.conflicts_ack), methods=["POST"]),
+        Route("/api/conflicts/commute", _endpoint(api.conflicts_commute), methods=["POST"]),
         Route("/api/deadlines", _endpoint(api.deadlines)),
         Route("/api/courses", _endpoint(api.courses)),
         Route("/api/courses/{course:int}/activities", _endpoint(api.activities)),
