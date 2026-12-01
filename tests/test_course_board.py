@@ -131,6 +131,7 @@ class BoardTest(unittest.TestCase):
         self.assertEqual([r["label"] for r in algo["slides"]], ["第 1 讲", "第 2 讲", "course-notes"])
         self.assertEqual([f["name"] for f in algo["slides"][0]["files"]],
                          ["IA01 - Lecture 1 - Basics.pdf", "Lecture 1 - Supplement.pdf"])
+        self.assertEqual([f["folder"] for f in algo["slides"][0]["files"]], [str(self.algo / "Slides")] * 2)
         self.assertEqual(algo["slides"][0]["id"], "m:IMG0001:slides:1")
         self.assertTrue(algo["slides"][2]["id"].startswith("m:IMG0001:f:"))
         sheets = [r for r in algo["exercises"] if r["kind"] == "sheet"]

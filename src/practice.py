@@ -2,7 +2,7 @@
 
     python -I practice.py "<problem folder>"              # the user's code in src\\
     python -I practice.py "<problem folder>" --solution   # the reference answer in 答案\\
-    python -I practice.py "<problem folder>" --init-runner  # add 运行测试.bat (double-click to test)
+    python -I practice.py "<problem folder>" --init-runner  # add the platform’s double-click test launcher
 
 A problem folder holds src\\*.java (the skeleton the user completes), test\\*Test.java
 and 答案\\*.java (same class names). Everything is compiled into a temporary folder,
@@ -15,6 +15,7 @@ import json
 import hashlib
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -109,7 +110,7 @@ def run_tests(folder, solution: bool = False, junit: Path = JUNIT, timeout: int 
     return result
 
 
-RUNNER_NAME = "运行测试.bat"
+RUNNER_NAME = "运行测试.command" if sys.platform == "darwin" else "运行测试.bat"
 
 
 def _records(root):
@@ -206,11 +207,18 @@ def record_result(root, folder, *, junit=JUNIT):
 
 
 def write_runner(folder) -> Path:
-    """The double-click test launcher; CRLF and ASCII only (cmd.exe), never overwrites."""
+    """Write a double-click test launcher without overwriting an existing file."""
     entry = Path(__file__).resolve().parents[1] / "practice.py"  # the root entry point outlives moves inside src/
     script = entry if entry.is_file() else Path(__file__).resolve()
-    lines = ["@echo off", f'"{sys.executable}" -I -B "{script}" "%~dp0."', "pause", ""]
     target = Path(folder) / RUNNER_NAME
+    if sys.platform == "darwin":
+        command = shlex.join([sys.executable, "-I", "-B", str(script)])
+        with target.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(f'#!/bin/bash\nexec {command} "$(dirname -- "$0")"\n')
+            os.fchmod(handle.fileno(), 0o700)
+        return target
+
+    lines = ["@echo off", f'"{sys.executable}" -I -B "{script}" "%~dp0."', "pause", ""]
     with target.open("x", encoding="ascii", newline="") as handle:
         handle.write("\r\n".join(lines))
     return target

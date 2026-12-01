@@ -1,6 +1,7 @@
 """macOS CI smoke test. It uses no TUM credentials and trashes one synthetic file."""
 
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -18,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 import moodle_sync
+import practice
 
 
 def main():
@@ -28,6 +30,8 @@ def main():
         sample.write_text("synthetic smoke test", encoding="utf-8")
         moodle_sync._recycle(sample)
         assert not sample.exists(), "sample remains at its original path"
+        runner = practice.write_runner(root)
+        assert runner.suffix == ".command" and os.access(runner, os.X_OK)
         check_launcher(root)
 
 

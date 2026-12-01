@@ -916,7 +916,7 @@ class TumMcpServer(McpServer):
             Moodle and Artemis files may share one dest_dir (the course's Official
             folder); each course keeps its own .moodle-sync-<id>.json.
             Mirrors the course: after an update the old version, and a file removed
-            online, go to the Windows Recycle Bin (never deleted for good). A local
+            online, go to the system trash (never deleted for good). A local
             file the user changed is kept: as "<name> (批注)" when the online file
             changed too. Compare URL, Etag and Last-Modified. Return new/updated/
             unchanged/removed_online/failed/local_modified/trashed/kept_local/renamed as {count,files}

@@ -224,7 +224,7 @@ class Api:
     def folder(data: dict, key: str = "dest_dir") -> str:
         value = Api.text(data, key)
         if not Path(value).is_absolute():
-            raise BadRequest("目标文件夹必须是完整路径，例如 D:\\TUM\\_Inbox。")
+            raise BadRequest("目标文件夹必须使用绝对路径。")
         return value
 
     @staticmethod

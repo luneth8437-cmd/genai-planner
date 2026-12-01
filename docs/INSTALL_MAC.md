@@ -61,6 +61,8 @@ cd ..
 
 构建后在学习助手顶部点击「选课规划」。课程文件更新时，旧版会移到 macOS 废纸篓。打开文件夹会在本机访达中显示。
 
+如果使用 Java 练习，可以运行 `.venv/bin/python -I -B practice.py "<练习文件夹>" --init-runner`，为该题生成可双击运行的 `运行测试.command`。Java 测试需要 JDK 17 或以上及对应的 JUnit 文件。
+
 ## 可选配置
 
 PDF 索引和本地语义模型见 [本地资料检索](LOCAL_RETRIEVAL.md)。如果从终端设置了 `TUM_RETRIEVAL_MODEL` 或 `TUM_STUDY_ROOT`，就在同一个终端运行 `./moodle-ui.command`。
