@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -72,7 +73,7 @@ class SmartPlanWebTest(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
-        self.map_path = self.tmp / "课程对照表.md"
+        self.map_path = self.tmp / "custom-course-map.md"
         self.map_path.write_text((FIXTURES / "course_map.md").read_text(encoding="utf-8"), encoding="utf-8")
         self.planner_dir = self.tmp / "Planner"
         shutil.copytree(FIXTURES / "planner", self.planner_dir)
@@ -129,6 +130,53 @@ class SmartPlanWebTest(unittest.TestCase):
         self.assertEqual(data["mode"], "live")
         self.assertEqual(data["plan"]["items"], [])
         self.assertEqual(data["plan"]["dropped"], [])
+
+    def test_source_deadline_confirmation_controls_the_scheduled_task(self):
+        today = date.today()
+        monday = today + timedelta(days=7 - today.weekday())
+        original = (monday + timedelta(days=2)).isoformat() + "T20:00:00+00:00"
+        adopted = (monday + timedelta(days=3)).isoformat() + "T20:00:00+00:00"
+        moodle = {"title": "Problem Set 07", "course_key": "IMG0001", "kind": "assignment",
+                  "url": "https://www.moodle.tum.de/mod/assign/view.php?id=123",
+                  "due_at": original}
+        mail = {"title": "Assignment 7", "course_key": "IMG0001", "kind": "assignment",
+                "url": "https://mail.google.com/mail/#all/0000000000000001", "due_at": adopted}
+        reports = [{"source": source, "ok": True, "items": [item]}
+                   for source, item in (("moodle:900001", moodle), ("gmail:watch-demo", mail))]
+        web.study_check.update(self.planner_dir, reports)
+        endpoint = f"/api/smart-plan?mode=live&week={monday}"
+
+        status, review_data = self.get("/api/date-review")
+        self.assertEqual(status, 200)
+        review = review_data["items"][0]["source_date_review"]
+        early, late = review["candidates"]
+
+        status, pending = self.get(endpoint)
+        self.assertEqual(status, 200)
+        held, = pending["held_tasks"]
+        self.assertEqual(pending["plan"]["items"], [])
+
+        for revision, candidate in enumerate((late, early)):
+            choice = {"id": review["id"], "candidate_id": candidate["id"],
+                      "revision": revision, "confirm": True}
+            code, _, body = request(self.app, "POST", "/api/date-review/confirm-source", choice)
+            self.assertEqual(code, 200, body)
+            status, report = self.get(endpoint)
+            self.assertEqual(status, 200)
+            task, = report["tasks"]
+            self.assertEqual(task["task_id"], held["task_id"])
+            self.assertEqual(task["observation_ids"], held["observation_ids"])
+            self.assertEqual(task["due_at"], candidate["at"])
+            self.assertEqual(task["field_choice"]["due"]["reason"], "用户确认采用")
+            self.assertEqual(report["held_tasks"], [])
+            self.assertTrue(any(item["task_id"] == task["task_id"] for item in report["plan"]["items"]))
+
+        mail["due_at"] = (monday + timedelta(days=4)).isoformat() + "T20:00:00+00:00"
+        web.study_check.update(self.planner_dir, [reports[1]])
+        status, changed = self.get(endpoint)
+        self.assertEqual(status, 200)
+        self.assertEqual(len(changed["held_tasks"]), 1)
+        self.assertEqual(changed["plan"]["items"], [])
 
     def test_explanation_facts_are_present_for_scheduled_tasks(self):
         status, data = self.get("/api/smart-plan?mode=demo&week=2026-11-30")

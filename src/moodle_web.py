@@ -500,7 +500,7 @@ class Api:
 
         def work():
             try:
-                return smart_plan_core.build(self.planner_dir, week=week, mode=mode)
+                return smart_plan_core.build(self.planner_dir, week=week, mode=mode, map_path=self.map_path)
             except smart_plan_core.SmartPlanError as exc:
                 raise BadRequest(str(exc))
         return await run_in_threadpool(work)

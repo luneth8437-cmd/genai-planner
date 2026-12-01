@@ -314,9 +314,19 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
 
     # 截止时间：可信度 → 时间精度 → 新旧
     due_candidates = [feature for feature in ordered if feature.observation.due_at or feature.observation.due_date]
+    due_reviews = [item.raw.get("source_date_review") for item in observations]
+    review = next((item for item in due_reviews if item), None)
+    confirmation = (review["confirmation"] if review and all(item == review for item in due_reviews)
+                    else None)
+    confirmed_due = None
+    if confirmation:
+        confirmed_due = next((feature for feature in due_candidates
+                              if feature.observation.due_at == confirmation["at"]
+                              and feature.observation.due_date == confirmation["date"]), None)
+    unresolved_due_review = review is not None and confirmed_due is None
     due_at = due_date = due_precision = None
     if due_candidates:
-        chosen = due_candidates[0]
+        chosen = confirmed_due or due_candidates[0]
         due_at = chosen.observation.due_at
         due_date = chosen.observation.due_date
         due_precision = chosen.observation.due_precision or ("datetime" if due_at else "date")
@@ -330,7 +340,8 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
         field_choice["due"] = {
             "source": chosen.observation.source, "value": due_at or due_date,
             "precision": due_precision,
-            "reason": "来源可信度最高" + ("；时间精确到分钟" if due_at else "；只有日期"),
+            "reason": "用户确认采用" if confirmed_due else
+            "来源可信度最高" + ("；时间精确到分钟" if due_at else "；只有日期"),
             "alternatives": [
                 {"value": _due_view(feature.observation), "source": feature.observation.source,
                  "precision": feature.observation.due_precision,
@@ -343,17 +354,21 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
                 continue
             if not _same_due(chosen.observation, feature.observation):
                 trust = source_rules.effective_trust(feature.observation, config)
-                review = trust >= source_rules.effective_trust(chosen.observation, config) - 0.08
+                needs_review = not confirmed_due and (
+                    unresolved_due_review or trust >= source_rules.effective_trust(chosen.observation, config) - 0.08)
                 issues.append(_issue(
                     "E_N_DUE_CONFLICT", "due",
                     f"截止时间不一致：{chosen.observation.source} 是 {_due_view(chosen.observation)}，"
                     f"{feature.observation.source} 是 {_due_view(feature.observation)}。",
-                    review=review,
+                    review=needs_review,
                     values=[_due_view(chosen.observation), _due_view(feature.observation)],
                     sources=[chosen.observation.source, feature.observation.source]))
     else:
         issues.append(_issue("E_N_MISSING_DUE", "due", "所有来源都没有给出截止时间。",
                              review=kind in ("assignment", "exercise", "quiz", "exam", "project")))
+
+    if unresolved_due_review and not any(issue["code"] == "E_N_DUE_CONFLICT" for issue in issues):
+        issues.append(_issue("E_N_DUE_CONFLICT", "due", "请在归一化确认中选择采用的截止时间。", review=True))
 
     if not course_key and not course_name:
         issues.append(_issue("E_N_MISSING_COURSE", "course", "所有来源都无法确定课程归属。", review=True))
