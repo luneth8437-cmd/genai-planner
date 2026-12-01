@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "dataset_id": "planner-core-scheduling-synthetic-v1",
+  "synthetic": true,
+  "description": "虚构的排程基准：固定 week_start=2026-11-30，强制 engine=heuristic（本机不装 ortools），再用 constraint_violations 复查硬约束。gold 只写下界/上界（必须排入、放弃数上限、按时率下限），不写死只有 CP-SAT 才有的最优目标值。",
+  "cases": [
+    {
+      "case_id": "s1_basic_week",
+      "week_start": "2026-11-30",
+      "tasks": [
+        {
+          "task_id": "s1-t1",
+          "title": "Write Report",
+          "course_key": "GEN0001",
+          "task_type": "assignment",
+          "duration_min": 90,
+          "priority": 4,
+          "due_at": "2026-12-04T23:59:00"
+        },
+        {
+          "task_id": "s1-t2",
+          "title": "Review Notes",
+          "course_key": "GEN0001",
+          "task_type": "review",
+          "duration_min": 60,
+          "priority": 3,
+          "due_date": "2026-12-05"
+        }
+      ],
+      "commitments": [
+        {
+          "id": "cm1",
+          "title": "Lecture",
+          "date": "2026-12-01",
+          "start": "10:00",
+          "end": "12:00",
+          "location": "MI"
+        }
+      ],
+      "config": {},
+      "gold": {
+        "all_scheduled": true,
+        "max_dropped": 0,
+        "must_schedule": ["s1-t1", "s1-t2"],
+        "min_objective": 6000,
+        "min_on_time_rate": 1.0
+      }
+    },
+    {
+      "case_id": "s2_capacity_overload",
+      "week_start": "2026-11-30",
+      "tasks": [
+        {"task_id": "s2-t00", "title": "Practice Set 0", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t01", "title": "Practice Set 1", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t02", "title": "Practice Set 2", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t03", "title": "Practice Set 3", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t04", "title": "Practice Set 4", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t05", "title": "Practice Set 5", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t06", "title": "Practice Set 6", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t07", "title": "Practice Set 7", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t08", "title": "Practice Set 8", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t09", "title": "Practice Set 9", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t10", "title": "Practice Set 10", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t11", "title": "Practice Set 11", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t12", "title": "Practice Set 12", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t13", "title": "Practice Set 13", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t14", "title": "Practice Set 14", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t15", "title": "Practice Set 15", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t16", "title": "Practice Set 16", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t17", "title": "Practice Set 17", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t18", "title": "Practice Set 18", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"},
+        {"task_id": "s2-t19", "title": "Practice Set 19", "course_key": "GEN0001", "task_type": "exercise", "duration_min": 120, "priority": 3, "due_date": "2026-12-04"}
+      ],
+      "commitments": [],
+      "config": {"daily_cap_minutes": 240},
+      "gold": {
+        "all_scheduled": false,
+        "min_dropped": 1,
+        "max_dropped": 8,
+        "max_violations": 0
+      }
+    },
+    {
+      "case_id": "s3_deadline_and_commitments",
+      "week_start": "2026-11-30",
+      "tasks": [
+        {
+          "task_id": "s3-t1",
+          "title": "Problem Set 4",
+          "course_key": "GEN0001",
+          "task_type": "exercise",
+          "duration_min": 90,
+          "priority": 4,
+          "due_at": "2026-12-02T09:00:00"
+        },
+        {
+          "task_id": "s3-t2",
+          "title": "Lab Report",
+          "course_key": "GEN0001",
+          "task_type": "assignment",
+          "duration_min": 120,
+          "priority": 5,
+          "due_at": "2026-12-04T18:00:00"
+        }
+      ],
+      "commitments": [
+        {
+          "id": "cm1",
+          "title": "Lecture",
+          "date": "2026-11-30",
+          "start": "08:00",
+          "end": "10:00",
+          "location": "MI"
+        },
+        {
+          "id": "cm2",
+          "title": "Tutorial",
+          "date": "2026-12-01",
+          "start": "08:00",
+          "end": "10:00",
+          "location": "Garching"
+        }
+      ],
+      "config": {},
+      "gold": {
+        "all_scheduled": true,
+        "max_dropped": 0,
+        "must_schedule": ["s3-t1", "s3-t2"],
+        "min_on_time_rate": 1.0,
+        "max_violations": 0
+      }
+    }
+  ]
+}

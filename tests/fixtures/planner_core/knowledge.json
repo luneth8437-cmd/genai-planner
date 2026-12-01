@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "dataset_id": "planner-core-knowledge-synthetic-v1",
+  "synthetic": true,
+  "description": "虚构的知识追踪基准：三条 BKT 用例分别代表「连续答对 → 掌握度高」「对错交替 → 掌握度中等」「几乎全错 → 掌握度低」，一条 Rasch 用例检查能力排序。expected_mastery 是语义期望（配 tolerance 给区间），不是模型输出的拟合值。",
+  "cases": [
+    {
+      "case_id": "k1_high_mastery",
+      "sequences": [
+        [1.0, 0.9, 1.0, 0.95],
+        [0.95, 1.0, 0.9, 1.0]
+      ],
+      "expected_mastery": 0.95,
+      "tolerance": 0.1
+    },
+    {
+      "case_id": "k2_mid_mastery",
+      "sequences": [
+        [1.0, 0.0, 1.0, 0.0, 1.0],
+        [0.0, 1.0, 0.0, 1.0, 0.0]
+      ],
+      "expected_mastery": 0.45,
+      "tolerance": 0.15
+    },
+    {
+      "case_id": "k3_low_mastery",
+      "sequences": [
+        [0.1, 0.0, 0.2, 0.1],
+        [0.0, 0.15, 0.0, 0.1]
+      ],
+      "expected_mastery": 0.1,
+      "tolerance": 0.15
+    },
+    {
+      "case_id": "k4_rasch_ability_order",
+      "responses": [
+        {"learner": "a", "item": "i1", "correct": true},
+        {"learner": "a", "item": "i2", "correct": true},
+        {"learner": "a", "item": "i3", "correct": true},
+        {"learner": "b", "item": "i1", "correct": true},
+        {"learner": "b", "item": "i2", "correct": false},
+        {"learner": "b", "item": "i3", "correct": false},
+        {"learner": "c", "item": "i1", "correct": false},
+        {"learner": "c", "item": "i2", "correct": false},
+        {"learner": "c", "item": "i3", "correct": false}
+      ],
+      "expected_theta_order": ["c", "b", "a"]
+    }
+  ]
+}

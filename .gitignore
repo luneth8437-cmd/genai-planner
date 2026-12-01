@@ -6,6 +6,10 @@ downloads/
 .venv/
 ui.log
 
+# Locally generated reports and scratch work (planner_core CLI/web output).
+运行/
+_work/
+
 # Per-machine configuration: absolute paths of your own Python and project folder.
 .mcp.json
 .claude/settings.local.json

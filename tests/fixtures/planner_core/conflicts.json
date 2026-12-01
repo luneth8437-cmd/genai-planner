@@ -1,0 +1,290 @@
+{
+  "version": 1,
+  "dataset_id": "planner-core-conflicts-synthetic-v1",
+  "synthetic": true,
+  "description": "虚构的冲突规则基准：每条用例固定 now=2026-12-01T13:00 与 week_start=2026-11-30，保证「已过期/时间可疑」等规则不随运行日期漂移。gold.rules、gold.dates、gold.affected 按下标一一对应；plan 为空表示只评估不依赖计划的规则（C12 需要 plan 存在才会检查固定课表重叠，所以 c5 给一个空计划）。",
+  "cases": [
+    {
+      "case_id": "c1_implausible_time",
+      "now": "2026-12-01T13:00:00",
+      "week_start": "2026-11-30",
+      "tasks": [
+        {
+          "task_id": "t1",
+          "title": "Midterm Quiz",
+          "course_key": "GEN0001",
+          "task_type": "quiz",
+          "due_at": "2026-12-05T03:30:00",
+          "priority": 4
+        }
+      ],
+      "commitments": [],
+      "config": {},
+      "plan": null,
+      "gold": {
+        "rules": ["C2_IMPLAUSIBLE_TIME"],
+        "dates": ["2026-12-05"],
+        "affected": [["t1"]],
+        "review_ids": []
+      }
+    },
+    {
+      "case_id": "c2_past_due_and_duplicate",
+      "now": "2026-12-01T13:00:00",
+      "week_start": "2026-11-30",
+      "tasks": [
+        {
+          "task_id": "t2a",
+          "title": "Assignment 7",
+          "course_key": "GEN0001",
+          "task_type": "assignment",
+          "due_date": "2026-11-20",
+          "priority": 4
+        },
+        {
+          "task_id": "t2b",
+          "title": "Assignment 7",
+          "course_key": "GEN0001",
+          "task_type": "assignment",
+          "due_date": "2026-11-20",
+          "priority": 4
+        }
+      ],
+      "commitments": [],
+      "config": {},
+      "plan": null,
+      "gold": {
+        "rules": ["C3_PAST_DUE", "C3_PAST_DUE", "C4_DUPLICATE_UNMERGED"],
+        "dates": ["2026-11-20", "2026-11-20", "2026-11-20"],
+        "affected": [["t2a"], ["t2b"], ["t2a", "t2b"]],
+        "review_ids": []
+      }
+    },
+    {
+      "case_id": "c3_plan_overlap_and_overload",
+      "now": "2026-12-01T13:00:00",
+      "week_start": "2026-11-30",
+      "tasks": [
+        {
+          "task_id": "t3",
+          "title": "Write Report",
+          "course_key": "GEN0001",
+          "task_type": "assignment",
+          "due_at": "2026-12-04T23:59:00",
+          "priority": 3
+        },
+        {
+          "task_id": "t4",
+          "title": "Review Notes",
+          "course_key": "GEN0001",
+          "task_type": "review",
+          "due_date": "2026-12-06",
+          "priority": 3
+        },
+        {
+          "task_id": "t5",
+          "title": "Practice Problems",
+          "course_key": "GEN0001",
+          "task_type": "exercise",
+          "due_date": "2026-12-03",
+          "priority": 3
+        },
+        {
+          "task_id": "t6",
+          "title": "Slides Reading",
+          "course_key": "GEN0001",
+          "task_type": "lecture",
+          "due_at": "2026-12-02T08:00:00",
+          "priority": 2
+        }
+      ],
+      "commitments": [],
+      "config": {"daily_cap_minutes": 240},
+      "plan": {
+        "week_start": "2026-11-30",
+        "solver": "heuristic",
+        "status": "HEURISTIC",
+        "objective": 0,
+        "generated_at": "2026-12-01T13:00:00",
+        "items": [
+          {
+            "task_id": "t3",
+            "title": "Write Report",
+            "course_key": "GEN0001",
+            "day": 0,
+            "date": "2026-11-30",
+            "start": "07:00",
+            "end": "09:00",
+            "minutes": 120,
+            "chunk_index": 0,
+            "chunk_count": 1,
+            "priority": 3,
+            "kind": "assignment"
+          },
+          {
+            "task_id": "t4",
+            "title": "Review Notes",
+            "course_key": "GEN0001",
+            "day": 0,
+            "date": "2026-11-30",
+            "start": "08:00",
+            "end": "09:00",
+            "minutes": 60,
+            "chunk_index": 0,
+            "chunk_count": 1,
+            "priority": 3,
+            "kind": "review"
+          },
+          {
+            "task_id": "t5",
+            "title": "Practice Problems",
+            "course_key": "GEN0001",
+            "day": 0,
+            "date": "2026-11-30",
+            "start": "09:00",
+            "end": "11:00",
+            "minutes": 120,
+            "chunk_index": 0,
+            "chunk_count": 1,
+            "priority": 3,
+            "kind": "exercise"
+          },
+          {
+            "task_id": "t6",
+            "title": "Slides Reading",
+            "course_key": "GEN0001",
+            "day": 2,
+            "date": "2026-12-02",
+            "start": "09:00",
+            "end": "10:00",
+            "minutes": 60,
+            "chunk_index": 0,
+            "chunk_count": 1,
+            "priority": 2,
+            "kind": "lecture"
+          }
+        ],
+        "dropped": []
+      },
+      "gold": {
+        "rules": ["C5_TIME_OVERLAP", "C6_DEADLINE_LATE", "C7_DAILY_OVERLOAD"],
+        "dates": ["2026-11-30", "2026-12-02", "2026-11-30"],
+        "affected": [["t3#0", "t4#0"], ["t6"], ["t3", "t4", "t5"]],
+        "review_ids": []
+      }
+    },
+    {
+      "case_id": "c4_review_and_commute_gap",
+      "now": "2026-12-01T13:00:00",
+      "week_start": "2026-11-30",
+      "tasks": [
+        {
+          "task_id": "t7",
+          "title": "Unknown Course Task",
+          "course_key": null,
+          "task_type": "notice",
+          "priority": 3,
+          "requires_review": true,
+          "issues": [
+            {
+              "code": "E_N_MISSING_COURSE",
+              "field": "course",
+              "detail": "所有来源都无法确定课程归属。",
+              "review": true,
+              "values": [],
+              "sources": []
+            }
+          ]
+        }
+      ],
+      "commitments": [
+        {
+          "id": "cm1",
+          "title": "Lecture A",
+          "date": "2026-12-01",
+          "start": "10:00",
+          "end": "11:00",
+          "location": "MI"
+        },
+        {
+          "id": "cm2",
+          "title": "Tutorial B",
+          "date": "2026-12-01",
+          "start": "11:05",
+          "end": "12:00",
+          "location": "Garching"
+        }
+      ],
+      "config": {"commute_buffer_minutes": 10},
+      "plan": {
+        "week_start": "2026-11-30",
+        "solver": "heuristic",
+        "status": "HEURISTIC",
+        "objective": 0,
+        "generated_at": "2026-12-01T13:00:00",
+        "items": [
+          {
+            "task_id": "t7",
+            "title": "Unknown Course Task",
+            "day": 1,
+            "date": "2026-12-01",
+            "start": "22:30",
+            "end": "23:30",
+            "minutes": 60,
+            "chunk_index": 0,
+            "chunk_count": 1,
+            "priority": 3,
+            "kind": "notice"
+          }
+        ],
+        "dropped": []
+      },
+      "gold": {
+        "rules": ["C11_OUTSIDE_WAKING", "C8_COMMUTE_GAP"],
+        "dates": ["2026-12-01", "2026-12-01"],
+        "affected": [["t7", "t7#0"], ["cm1", "cm2"]],
+        "review_ids": ["t7"]
+      }
+    },
+    {
+      "case_id": "c5_commitment_overlap",
+      "now": "2026-12-01T13:00:00",
+      "week_start": "2026-11-30",
+      "tasks": [],
+      "commitments": [
+        {
+          "id": "cm3",
+          "title": "Seminar",
+          "date": "2026-12-01",
+          "start": "08:00",
+          "end": "10:00",
+          "location": "X"
+        },
+        {
+          "id": "cm4",
+          "title": "Lab",
+          "date": "2026-12-01",
+          "start": "09:00",
+          "end": "11:00",
+          "location": "Y"
+        }
+      ],
+      "config": {},
+      "plan": {
+        "week_start": "2026-11-30",
+        "solver": "heuristic",
+        "status": "HEURISTIC",
+        "objective": 0,
+        "generated_at": "2026-12-01T13:00:00",
+        "items": [],
+        "dropped": []
+      },
+      "gold": {
+        "rules": ["C12_COMMITMENT_OVERLAP"],
+        "dates": ["2026-12-01"],
+        "affected": [["cm3", "cm4"]],
+        "review_ids": []
+      }
+    }
+  ]
+}

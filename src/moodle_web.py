@@ -51,6 +51,7 @@ import course_board
 import course_map
 import focus
 import planner
+import smart_plan as smart_plan_core
 import study_check
 from local_lock import DirectoryBusyError
 
@@ -468,6 +469,18 @@ class Api:
         self.confirmed(data)
         return await self.planned(conflict_engine.import_commute, data.get("entries"))
 
+    async def smart_plan(self, request: Request):
+        """Read-only: compute this week's normalized tasks, profile, schedule and conflicts."""
+        week = request.query_params.get("week") or None
+        mode = request.query_params.get("mode") or "auto"
+
+        def work():
+            try:
+                return smart_plan_core.build(self.planner_dir, week=week, mode=mode)
+            except smart_plan_core.SmartPlanError as exc:
+                raise BadRequest(str(exc))
+        return await run_in_threadpool(work)
+
     async def deadlines(self, request: Request):
         try:
             days = int(request.query_params.get("days", "30"))
@@ -801,6 +814,7 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/conflicts/calendar", _endpoint(api.conflicts_calendar), methods=["POST"]),
         Route("/api/conflicts/ack", _endpoint(api.conflicts_ack), methods=["POST"]),
         Route("/api/conflicts/commute", _endpoint(api.conflicts_commute), methods=["POST"]),
+        Route("/api/smart-plan", _endpoint(api.smart_plan)),
         Route("/api/deadlines", _endpoint(api.deadlines)),
         Route("/api/tumonline/calendar", _endpoint(api.tumonline_calendar)),
         Route("/api/tumonline/courses", _endpoint(api.tumonline_courses)),

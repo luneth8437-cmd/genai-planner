@@ -1,0 +1,55 @@
+"""网页「智能排程」页的本地后端：只计算，不写任何文件。
+
+前端 GET ``/api/smart-plan?week=YYYY-MM-DD&mode=auto``，这里把 planner_core 的闭环报告原样返回。
+读取的是本地 Planner 文件（检查记录、安排基线、进度），没有真实记录时由 pipeline 退回演示场景。
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+from planner_core.pipeline import PlannerPipeline, PipelineConfig
+
+_WEEK = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+class SmartPlanError(ValueError):
+    """输入或状态有问题，网页会转成可读的 400。"""
+
+
+def _week(value: str | None, today: date) -> str:
+    if value is None:
+        day = today
+    elif isinstance(value, str) and _WEEK.fullmatch(value):
+        try:
+            day = date.fromisoformat(value)
+        except ValueError:
+            raise SmartPlanError("日期不是真实日期。") from None
+    else:
+        raise SmartPlanError("week 需要 YYYY-MM-DD。")
+    return (day - timedelta(days=day.weekday())).isoformat()
+
+
+def build(planner_dir, *, week: str | None = None, mode: str = "auto",
+          today: date | None = None) -> dict:
+    if mode not in ("auto", "live", "demo"):
+        raise SmartPlanError("mode 只能是 auto / live / demo。")
+    planner_dir = Path(planner_dir)
+    week_start = _week(week, today or date.today())
+    pipeline = PlannerPipeline(planner_dir.parent, planner_dir=planner_dir,
+                               config=PipelineConfig())
+    try:
+        # 演示数据的日期相对目标周生成，所以把「现在」也放到那一周，避免出现未来事件。
+        moment = (datetime.combine(date.fromisoformat(week_start), time(12, 0))
+                  if mode == "demo" else None)
+        report = pipeline.run(week_start=week_start, today=moment, mode=mode)
+    except SmartPlanError:
+        raise
+    except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
+        # 不把文件内容或个人信息带进网页错误；类型足够定位问题。
+        raise SmartPlanError(f"智能排程计算失败（{type(exc).__name__}），请检查 Planner 文件。") from None
+    report["today"] = (today or date.today()).isoformat()
+    report["week_end"] = (date.fromisoformat(report["week_start"]) + timedelta(days=6)).isoformat()
+    return report

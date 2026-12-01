@@ -176,7 +176,7 @@ class TestLocalState(unittest.TestCase):
         (self.root / ce.LEDGER).write_text(json.dumps(ledger, ensure_ascii=False), encoding="utf-8")
 
     def snapshot(self):
-        return {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
 
     def test_report_is_strictly_read_only(self):
         before = self.snapshot()
@@ -355,7 +355,7 @@ class TestCommuteState(unittest.TestCase):
         (self.root / ce.COMMUTE).write_text(json.dumps(DEMO["commute"], ensure_ascii=False), encoding="utf-8")
 
     def snapshot(self):
-        return {str(p.relative_to(self.root)): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
+        return {p.relative_to(self.root).as_posix(): p.read_bytes() for p in self.root.rglob("*") if p.is_file()}
 
     def test_report_is_read_only_and_exposes_table(self):
         before = self.snapshot()
