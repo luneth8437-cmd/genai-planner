@@ -7,6 +7,7 @@ Close with Ctrl+C; all progress changes are confined to the system temp folder.
 from pathlib import Path
 import argparse
 import importlib.util
+import hashlib
 import sys
 import json
 import os
@@ -125,25 +126,67 @@ def artemis_demo(case):
     case.results["artemis_exercise_repos"] = exercises
 
 
+def _preview_pdf(title, pages, note=None):
+    """Make a small fictional text PDF without requiring the optional PDF package."""
+    def stream(label):
+        text = label.encode("ascii", "replace").replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)")
+        content = b"BT /F1 14 Tf 50 750 Td (" + text + b") Tj ET\n"
+        return f"<< /Length {len(content)} >>\nstream\n".encode("ascii") + content + b"endstream"
+
+    kids = " ".join(f"{page + 5} 0 R" for page in range(1, pages + 1))
+    objects = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        (f"<< /Type /Pages /Count {pages} /Kids [{kids}] /MediaBox [0 0 612 792] "
+         "/Resources << /Font << /F1 3 0 R >> >> >>").encode("ascii"),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        stream(title),
+        stream(note or title),
+    ]
+    for page in range(1, pages + 1):
+        content = "/Contents 4 0 R" if page == 1 else "/Contents 5 0 R" if note and page == 3 else ""
+        objects.append(f"<< /Type /Page /Parent 2 0 R {content} >>".encode("ascii"))
+
+    pdf = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(pdf))
+        pdf.extend(f"{number} 0 obj\n".encode("ascii") + body + b"\nendobj\n")
+    xref = len(pdf)
+    pdf.extend(f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode("ascii"))
+    for offset in offsets:
+        pdf.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+    pdf.extend(f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode("ascii"))
+    return bytes(pdf)
+
+
 def board_demo(case):
     """Fictional synced files, dates and ticks for the course board (the home page)."""
     from datetime import datetime, timezone
     now = datetime.now(timezone.utc)
     when = lambda days, hours=0: (now + timedelta(days=days, hours=hours)).isoformat(timespec="seconds")
-    semester = case.tmp / "Semester 1 (WS 2030-31)"
+    semester = case.tmp.resolve() / "Semester 1 (WS 2030-31)"
     items = {}
-    def add(key, folder, name, pages, seen):
+    def add(key, folder, name, pages, seen, note=None):
         path = semester / folder / "Official" / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"%PDF-1.4\n%fictional preview only\n")
+        raw = _preview_pdf(path.stem, pages, note) if pages else note.encode("utf-8")
+        path.write_bytes(raw)
+        digest = hashlib.sha256(raw).hexdigest()
         number = len(items)
-        items[f"demo{number}"] = {"id": f"demo{number}", "current": True, "course_key": key, "path": str(path),
-                                  "identity": json.dumps([1, number, "", path.name]), "page_count": pages,
-                                  "first_seen": when(seen), "status": "pending"}
+        course_id = {"IMG0001": 900001, "IMG0003": 900003}[key]
+        items[f"demo{number}"] = {
+            "id": f"demo{number}", "current": True, "source": "moodle", "course_id": course_id,
+            "course_key": key, "path": str(path), "filename": path.name, "size": len(raw),
+            "identity": json.dumps([course_id, number, "", path.name]), "page_count": pages,
+            "url": f"https://www.moodle.tum.de/mod/resource/view.php?id={number + 1}",
+            "sha256": digest, "version": digest, "first_seen": when(seen), "status": "pending",
+            "summaries": [], "read_ranges": [], "planned_dates": [],
+        }
     algo, business = "IMG0001 Imaginary Algorithms", "IMG0003 Fictional Business"
     for n, title, pages, seen in [(1, "Basics", 48, -40), (2, "Sorting", 52, -33), (3, "Searching", 61, -26),
                                   (4, "Graphs I", 44, -19), (5, "Graphs II", 39, -12), (6, "Dynamic Programming", 57, -3)]:
-        add("IMG0001", algo, f"Slides/IA{n:02d} - Lecture {n} - {title}.pdf", pages, seen)
+        note = "A truth table lists each assignment of values and the resulting truth value." if n == 1 else None
+        add("IMG0001", algo, f"Slides/IA{n:02d} - Lecture {n} - {title}.pdf", pages, seen, note)
     add("IMG0001", algo, "Slides/IA02 - Lecture 2 - Sorting Supplement.pdf", 6, -32)
     add("IMG0001", algo, "Slides/course-notes.pdf", 210, -40)
     for n, seen in [(1, -36), (2, -29), (3, -22), (4, -15), (5, -1)]:
@@ -151,6 +194,8 @@ def board_demo(case):
         if n < 5:
             add("IMG0001", algo, f"Exercises/Tutorial {n:02d} - Sample Solution.pdf", 5, seen + 3)
     add("IMG0001", algo, "Exams/Endterm 2029.pdf", 14, -40)
+    add("IMG0001", algo, "Other/复习笔记.md", None, -40,
+        "命题与真值表。真值表逐行列出变量的所有真假组合，以及命题在每种组合下的真值。")
     add("IMG0001", algo, "Other/Organisation.pdf", 2, -40)
     for n, seen in [(1, -30), (2, -23), (3, -16), (4, -9), (5, -2)]:
         add("IMG0003", business, f"Slides/Lecture S{n:02d} - Session {n}.pdf", 30 + n, seen)
@@ -192,7 +237,7 @@ def board_demo(case):
     # Coarse knowledge points for two lectures; lecture 4 was updated after its points were written.
     import course_board
     lecture = lambda n: next(i for i in items.values() if f"Lecture {n} - " in i["path"])
-    topics = {1: [("命题与真值表", [3, 18]), ("集合与运算", [19, 40]), ("归纳证明", [41, 48])],
+    topics = {1: [("命题与真值表", [3, 18], "真值表列出变量的每种真假组合，并计算命题的真值。"), ("集合与运算", [19, 40]), ("归纳证明", [41, 48])],
               4: [("图的表示", [2, 15]), ("遍历：BFS 与 DFS", [16, 30], "按层与按深度两种顺序"), ("最短路径", [31, 44])]}
     stored = {}
     for n, rows in topics.items():

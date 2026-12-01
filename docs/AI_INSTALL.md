@@ -58,7 +58,7 @@ uv pip install -r requirements.txt
 .\.venv\Scripts\python.exe -I -B tests\mcp_smoke.py
 ```
 
-最后输出应以 `OK: 17 tools`、`OK: 12 tools` 结尾。可以再跑一遍离线测试（不联网、不读凭据，约一分钟）：
+最后输出应以 `OK: 20 tools`、`OK: 15 tools` 结尾。可以再跑一遍离线测试（不联网、不读凭据，约一分钟）：
 
 ```powershell
 Get-ChildItem tests\test_*.py | ForEach-Object { .\.venv\Scripts\python.exe -I -B $_.FullName }

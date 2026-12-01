@@ -146,7 +146,7 @@ Full usage is in [docs/USAGE.md](docs/USAGE.md).
 Requirements: Windows 10/11, a TUM account, [Git](https://git-scm.com/download/win) and
 [uv](https://docs.astral.sh/uv/) (Python manager; it installs Python 3.12 for you). To use AI, also install
 [Claude Code](https://docs.claude.com/en/docs/claude-code) or [Codex](https://github.com/openai/codex).
-[Node.js](https://nodejs.org/) 20+ is needed only if you build the Course Planner yourself; release packages already
+[Node.js](https://nodejs.org/) 20.19+ on the 20.x line, or 22.12+, is needed only if you build the Course Planner yourself; release packages already
 contain the build, so extracting them needs no Node.
 
 ### Option 1: manual install (about 10 minutes)
@@ -290,21 +290,13 @@ personal information, cookies or `sesskey`.
 
 ## Releasing
 
-A release package is "source + prebuilt Course Planner" so that users need no Node after extraction:
+From the repository root, run the following command after committing the changes to release. Install Git, Python and a Node.js version supported by Vite on the build machine.
 
 ```powershell
-cd master-program-planner
-npm ci
-npm run build      # output goes to master-program-planner\dist
-cd ..
-$skip = @('.git', 'master-program-planner\node_modules')
-$items = Get-ChildItem -Force | Where-Object { $_.Name -notin $skip }
-Compress-Archive -Path $items.FullName -DestinationPath ..\genai-planner.zip -Force
+.\.venv\Scripts\python.exe -I -B extras\package_release.py
 ```
 
-Check that the archive contains `master-program-planner\dist\index.html` and `dist\assets\`, and no
-`master-program-planner\node_modules`. After extracting to a clean folder, run `tum_moodle_auto.py ui`; `/planner/`
-should render normally without Node at any point.
+The script builds the Course Planner from the committed snapshot and writes `genai-planner.zip` next to the repository. The archive contains the committed files and the new Course Planner build. After extraction, follow [the Python setup](docs/INSTALL.md) and open `/planner/` to check the packaged UI. The release includes the built frontend, so users can skip the Node build.
 
 ## Credits
 

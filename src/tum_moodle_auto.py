@@ -255,27 +255,51 @@ def redact_secrets(value, secrets=()):
 
 class Credentials:
     @staticmethod
+    def _account_service(user: str) -> str:
+        return f"{KEYRING_SERVICE}:account:{user.casefold()}"
+
+    @staticmethod
+    def _account_secret(user: str, name: str) -> str | None:
+        service = Credentials._account_service(user)
+        saved = keyring.get_password(service, name)
+        if saved is not None:
+            return saved
+        # Older installs had one shared entry. Only its original account can use it
+        # once setup records the owner. Reading old credentials never writes to the keyring.
+        legacy_account = keyring.get_password(KEYRING_SERVICE, "legacy_account")
+        if legacy_account is None or legacy_account == service:
+            return keyring.get_password(KEYRING_SERVICE, name)
+        return None
+
+    @staticmethod
     def get() -> tuple[str, str, str | None]:
-        user = keyring.get_password(KEYRING_SERVICE, "username")
+        user = Credentials.tum_id()
         password = user and keyring.get_password(KEYRING_SERVICE, user)
         if not (user and password):
             raise NotLoggedIn("No TUM credentials stored. Run: python tum_moodle_auto.py setup")
-        return user, password, keyring.get_password(KEYRING_SERVICE, "totp_secret")
+        return user, password, Credentials._account_secret(user, "totp_secret")
 
     @staticmethod
     def setup():
         user = input("TUM ID (e.g. ab12cde): ").strip()
         password = getpass.getpass("TUM password (not shown): ")
-        totp = getpass.getpass("TOTP secret for 2FA (Enter to skip): ").strip()
-        keyring.set_password(KEYRING_SERVICE, "username", user)
+        if not user or not password:
+            sys.exit("A TUM ID and password are required.")
+        totp = getpass.getpass("TOTP secret for 2FA (Enter to keep this account's saved seed, if any): ").strip()
+        previous = Credentials.tum_id()
+        if keyring.get_password(KEYRING_SERVICE, "legacy_account") is None:
+            owner = Credentials._account_service(previous) if previous else "unassigned"
+            keyring.set_password(KEYRING_SERVICE, "legacy_account", owner)
         keyring.set_password(KEYRING_SERVICE, user, password)
         if totp:
-            keyring.set_password(KEYRING_SERVICE, "totp_secret", totp)
-        print(f"Stored in Windows Credential Manager under '{KEYRING_SERVICE}'.")
+            keyring.set_password(Credentials._account_service(user), "totp_secret", totp)
+        keyring.set_password(KEYRING_SERVICE, "username", user)
+        print(f"Stored in Windows Credential Manager under '{KEYRING_SERVICE}'. Restart any running helper.")
 
     @staticmethod
     def tumonline_token() -> str | None:
-        return keyring.get_password(KEYRING_SERVICE, "tumonline_token")
+        user = Credentials.tum_id()
+        return Credentials._account_secret(user, "tumonline_token") if user else None
 
     @staticmethod
     def tum_id() -> str | None:
@@ -1162,7 +1186,7 @@ def setup_tumonline(new: bool = False) -> int:
     except tumonline.TumOnlineError as exc:
         print(str(exc))
         return 1
-    keyring.set_password(KEYRING_SERVICE, "tumonline_token", token)
+    keyring.set_password(Credentials._account_service(user), "tumonline_token", token)
     print("已向 TUMonline 申请令牌，保存在 Windows 凭据管理器（不显示、不写文件）。\n"
           + TUMONLINE_ACTIVATE + "\n激活后运行 test-tumonline。")
     return 0

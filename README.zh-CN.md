@@ -132,7 +132,7 @@
 
 需要：Windows 10/11、TUM 账号、[Git](https://git-scm.com/download/win)、[uv](https://docs.astral.sh/uv/)（Python 管理工具，会自动装好
 Python 3.12）。想用 AI 的话，再装 [Claude Code](https://docs.claude.com/en/docs/claude-code) 或 [Codex](https://github.com/openai/codex) 之一。
-只有自己构建选课规划界面时才需要 [Node.js](https://nodejs.org/) 20+；发行包已包含构建产物，解压即用，不需要 Node。
+只有自己构建选课规划界面时才需要 [Node.js](https://nodejs.org/) 20.19+（20.x）或 22.12+；发行包已包含构建产物，解压即用，不需要 Node。
 
 ### 方式一：手动安装（约 10 分钟）
 
@@ -259,20 +259,13 @@ Get-ChildItem tests\test_*.py | ForEach-Object { .\.venv\Scripts\python.exe -I -
 
 ## 发布
 
-发行包是「源码 + 已构建的选课规划」，用户解压后无需 Node：
+提交要发布的改动后，在仓库根目录执行以下命令。打包电脑需安装 Git、Python 和 Vite 支持的 Node.js。
 
 ```powershell
-cd master-program-planner
-npm ci
-npm run build      # 产物写入 master-program-planner\dist
-cd ..
-$skip = @('.git', 'master-program-planner\node_modules')
-$items = Get-ChildItem -Force | Where-Object { $_.Name -notin $skip }
-Compress-Archive -Path $items.FullName -DestinationPath ..\genai-planner.zip -Force
+.\.venv\Scripts\python.exe -I -B extras\package_release.py
 ```
 
-确认压缩包里有 `master-program-planner\dist\index.html` 和 `dist\assets\`，且不含 `master-program-planner\node_modules`。
-解压到干净目录后直接运行 `tum_moodle_auto.py ui`，访问 `/planner/` 应正常显示，全程不需要 Node。
+脚本用已提交的源码构建选课规划，在仓库旁生成 `genai-planner.zip`。压缩包包含已提交的源码和这次构建的选课规划。解压后按 [安装指南](docs/INSTALL.md) 配置 Python，再打开 `/planner/` 验证。发行包已包含前端构建产物，使用者可以跳过 Node 构建。
 
 ## 项目来源
 

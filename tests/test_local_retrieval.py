@@ -50,6 +50,29 @@ class RetrievalTest(unittest.TestCase):
         with patch.object(search.local_embeddings, "configured_model", return_value=("new", encode)):
             self.assertFalse(search.search(self.root, "多重共线性", mode="semantic")["semantic_indexed"])
 
+    def test_keyword_refresh_keeps_valid_semantic_vectors(self):
+        path = self.library / "notes.txt"
+        path.write_text("Truth tables show the truth value of a proposition.", encoding="utf-8")
+
+        def encode(texts, prefix):
+            return [[1.0, 0.0] for _ in texts]
+
+        with patch.object(search.local_embeddings, "configured_model", return_value=("example", encode)):
+            search.rebuild(self.root, self.root, semantic=True)
+            original = search.search(self.root, "truth tables", mode="semantic")
+            self.assertTrue(original["semantic_indexed"])
+            # The keyword refresh works without the model and preserves the unchanged vectors.
+            with patch.object(search.local_embeddings, "configured_model", return_value=None):
+                self.assertEqual(search.rebuild(self.root, self.root)["unchanged"], 1)
+            self.assertEqual(search.search(self.root, "truth tables", mode="semantic"), original)
+
+            path.write_text("Matrix factorization decomposes a matrix into a product.", encoding="utf-8")
+            self.assertEqual(search.rebuild(self.root, self.root)["indexed"], 1)
+            self.assertFalse(search.search(self.root, "truth tables", mode="semantic")["semantic_indexed"])
+            self.assertEqual(search.search(self.root, "Matrix factorization")["results"][0]["file"], path.name)
+            search.rebuild(self.root, self.root, semantic=True)
+            self.assertTrue(search.search(self.root, "Matrix factorization", mode="semantic")["semantic_indexed"])
+
     @unittest.skipUnless(os.environ.get("TUM_RETRIEVAL_MODEL"), "optional local E5 files")
     def test_real_model_multilingual_smoke(self):
         (self.library / "regression.txt").write_text("Multicollinearity occurs when explanatory variables in a regression "
