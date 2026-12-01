@@ -19,11 +19,11 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - name: Install Python dependencies
@@ -36,12 +36,6 @@ jobs:
             echo "PLANNER_PYTHON=.venv/bin/python" >> "$GITHUB_ENV"
             .venv/bin/python -m pip install -r requirements.txt pypdf
           fi
-      - name: Run offline Python tests
-        run: |
-          for test_file in tests/test_*.py; do
-            "$PLANNER_PYTHON" -I -B "$test_file"
-          done
-          "$PLANNER_PYTHON" -I -B tests/mcp_smoke.py
       - name: Run interface tests and build semester planner
         run: |
           for test_file in tests/test_*.cjs; do
@@ -54,3 +48,13 @@ jobs:
       - name: Check native Keychain, Trash and Mac launcher
         if: runner.os == 'macOS'
         run: '"$PLANNER_PYTHON" -I -B tests/macos_smoke.py'
+      - name: Run offline Python tests
+        run: |
+          # Use the runner's temp directory, avoiding Windows short-path aliases.
+          export TMPDIR="$RUNNER_TEMP"
+          status=0
+          for test_file in tests/test_*.py; do
+            "$PLANNER_PYTHON" -I -B "$test_file" || status=1
+          done
+          "$PLANNER_PYTHON" -I -B tests/mcp_smoke.py || status=1
+          exit "$status"
