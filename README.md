@@ -63,6 +63,15 @@
 你在页面上勾「完成 / 一半 / 没做」，没做完的自动顺延，欠账和本周进度实时更新。右侧「即将到来」按天数倒数近期的测验和截止，
 也合并了 Moodle 日历里的事项。以前每天的计划和打勾记录都保留在「历史计划」里。
 
+### TUM Semester Planner
+
+
+### 课程冲突协调引擎
+调课 / 换教室 / 取消课的通知进来后，用本地确定性规则找出受影响的既有安排，并把结论呈现在网页「冲突与变更」页。
+设计原则与现有项目一致：全部在本机计算，不联网、不调 LLM、不读凭据；系统只提议，绝不自动改写 计划/、进度.json、课表。
+<img width="1456" height="749" alt="截屏2026-12-01 上午11 56 49" src="https://github.com/user-attachments/assets/e6902f29-e721-4ecc-879d-3342f5156d21" />  
+
+
 ### 其他
 
 - **浅色 / 深色**两套主题，右上角切换。
@@ -186,6 +195,8 @@ Get-ChildItem tests\test_*.py | ForEach-Object { .\.venv\Scripts\python.exe -I -
 ```
 
 欢迎提 Issue 和 Pull Request。提交前请确认测试样例（`tests/fixtures/`）里没有个人信息、cookie 或 `sesskey`。
+
+
 
 ## 许可证
 
