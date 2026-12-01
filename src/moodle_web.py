@@ -51,6 +51,7 @@ import conflict_engine
 import course_board
 import course_map
 import focus
+import local_retrieval
 import planner
 import smart_plan as smart_plan_core
 import study_check
@@ -249,6 +250,16 @@ class Api:
             except course_board.BoardError as exc:
                 raise BadRequest(str(exc))
         return await run_in_threadpool(work)
+
+    async def retrieval_rebuild(self, request: Request):
+        data = await self.body(request)
+        self.confirmed(data)
+        return await self.planned(local_retrieval.rebuild, self.root, data.get("semantic", False))
+
+    async def retrieval_search(self, request: Request):
+        data = await self.body(request)
+        return await self.planned(local_retrieval.search, data.get("query"), data.get("course", ""),
+                                  data.get("mode", "keyword"))
 
     async def practice_start(self, request: Request):
         data = await self.body(request)
@@ -806,6 +817,8 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/board", _endpoint(api.board)),
         Route("/api/board/mark", _endpoint(api.board_mark), methods=["POST"]),
         Route("/api/board/dismiss", _endpoint(api.board_dismiss), methods=["POST"]),
+        Route("/api/retrieval/rebuild", _endpoint(api.retrieval_rebuild), methods=["POST"]),
+        Route("/api/retrieval/search", _endpoint(api.retrieval_search), methods=["POST"]),
         Route("/api/practice/start", _endpoint(api.practice_start), methods=["POST"]),
         Route("/api/practice/reveal", _endpoint(api.practice_reveal), methods=["POST"]),
         Route("/api/practice/submit", _endpoint(api.practice_submit), methods=["POST"]),

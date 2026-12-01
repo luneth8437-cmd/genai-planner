@@ -104,6 +104,19 @@ class WebTest(unittest.TestCase):
         status, _, raw = request(self.app, "POST", path, body, headers=headers)
         return status, json.loads(raw)
 
+    def test_local_retrieval_requires_confirmation_and_searches_offline(self):
+        library = self.planner_dir / "检索资料"
+        library.mkdir()
+        (library / "demo.md").write_text("Local notes on regression and multicollinearity.", encoding="utf-8")
+        path = "/api/retrieval/rebuild"
+        self.assertEqual(self.post(path, {})[0], 400)
+        self.assertFalse((self.planner_dir / "资料检索.db").exists())
+        self.assertEqual(self.post(path, {"confirm": True})[0], 200)
+        status, result = self.post("/api/retrieval/search", {"query": "multicollinearity"})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["results"][0]["file"], "demo.md")
+        self.assertEqual(self.calls, [])
+
     def test_source_deadline_conflict_can_be_confirmed_and_revised(self):
         check = web.study_check
         moodle = {"title": "Problem Set 07", "course_key": "IMG0001", "kind": "assignment",

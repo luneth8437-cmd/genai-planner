@@ -2925,7 +2925,11 @@ async function practicePoint(point) {
     const profile = await api("/practice/submit", { id: attempt.id, correct: selection.value === "correct" });
     await confirmDialog("学习画像", [h("p", null, "估计掌握度 " + Math.round(profile.mastery * 100) + "%"),
       h("p", { class: "muted" }, profile.attempts + " 次自评 · 建议回到原讲义核对这一知识点。"),
-      profile.ability === null ? null : h("p", { class: "muted" }, "课程能力估计 " + profile.ability.toFixed(2))], "完成");
+      profile.ability === null ? null : h("p", { class: "muted" }, "课程能力估计 " + profile.ability.toFixed(2)),
+      button("查找复习资料", () => {
+        $("#dialog").close();
+        location.hash = "#/retrieval/" + encodeURIComponent(attempt.course) + "/" + encodeURIComponent(attempt.title);
+      }, "btn ghost")], "完成");
   } catch (e) { toast(e.message, true); }
 }
 
@@ -3653,6 +3657,67 @@ function conflictsPage(data) {
 
 // ---------------------------------------------------------------- router
 
+function retrievalParameter(value) {
+  try { return value ? decodeURIComponent(value) : ""; }
+  catch { return ""; }
+}
+
+function viewRetrieval(courseHint, questionHint) {
+  const query = h("input", { class: "field", "aria-label": "检索词", maxlength: 400,
+    value: retrievalParameter(questionHint), placeholder: "术语、课程内容或问题" });
+  const course = h("input", { class: "field", "aria-label": "课程编号", maxlength: 40,
+    value: retrievalParameter(courseHint), placeholder: "课程编号（可选）" });
+  const mode = h("select", { class: "field", "aria-label": "检索模式" },
+    h("option", { value: "keyword" }, "关键词"),
+    h("option", { value: "semantic" }, "语义（需本机模型）"),
+    h("option", { value: "hybrid" }, "混合（需本机模型）"));
+  const output = h("div", { class: "list", "aria-live": "polite" });
+  let revision = 0;
+  const search = async () => {
+    const current = ++revision;
+    if (!query.value.trim()) { output.replaceChildren(notice("请输入检索词。")); return; }
+    output.replaceChildren(spinner("检索资料"));
+    try {
+      const result = await api("/retrieval/search", { query: query.value, course: course.value, mode: mode.value });
+      if (current !== revision) return;
+      const rows = result.results.map(r => h("article", { class: "card" },
+        h("h3", null, r.file),
+        h("p", { class: "muted small" }, [r.course, r.page ? "PDF 第 " + r.page + " 页" : ""].filter(Boolean).join(" · ")),
+        h("p", null, r.text)));
+      output.replaceChildren(...[
+        result.semantic_indexed === false ? notice("这个范围没有匹配当前模型的向量，请先建立语义索引。") : null,
+        ...rows,
+        rows.length ? null : empty(result.ready ? "没有找到匹配的资料。" : "请先建立本机索引。"),
+      ].filter(Boolean));
+    } catch (e) {
+      if (current === revision) output.replaceChildren(notice(e.message));
+    }
+  };
+  const rebuild = async () => {
+    const semantic = mode.value !== "keyword";
+    const proceed = await confirmDialog("更新本机资料索引",
+      h("p", null, semantic ? "在本机解析资料并生成向量。" : "在本机解析资料并建立关键词索引。"), "更新索引");
+    if (!proceed) return;
+    const current = ++revision;
+    output.replaceChildren(spinner("更新本机索引"));
+    try {
+      const result = await api("/retrieval/rebuild", { semantic, confirm: true });
+      if (current !== revision) return;
+      output.replaceChildren(h("p", null, "更新 " + result.indexed + " 个文件，复用 " + result.unchanged +
+        " 个文件，跳过 " + result.skipped.length + " 个文件。"),
+        h("ul", null, result.skipped.map(r => h("li", null, r.name + " · " + r.reason))));
+    } catch (e) {
+      if (current === revision) output.replaceChildren(notice(e.message));
+    }
+  };
+  query.addEventListener("keydown", event => { if (event.key === "Enter") search(); });
+  show(pageHead("资料检索", "查找本机课件的原文和页码。"),
+    h("div", { class: "toolbar" }, query, course, mode,
+      button("搜索", search, "btn primary"), button("更新索引", rebuild, "btn ghost")),
+    output);
+  if (query.value) search();
+}
+
 function route() {
   const parts = (location.hash.replace(/^#\/?/, "") || "").split("/").filter(Boolean);
   const [page, arg, sub] = parts;
@@ -3687,6 +3752,7 @@ function route() {
   else if (page === "course" && /^\d+$/.test(arg || "")) viewCourse(Number(arg), sub);
   else if (page === "grades") viewGrades();
   else if (page === "artemis") viewExercises(/^\d+$/.test(arg || "") ? Number(arg) : null);
+  else if (page === "retrieval") viewRetrieval(arg, sub);
   else if (page === "conflicts") viewConflicts();
   else if (page === "smart-plan") viewSmartPlan(arg);
   else if (page === "sync") viewSync();
