@@ -90,7 +90,7 @@ class ConflictsWebTest(unittest.TestCase):
         return request(self.app, "POST", path, body, headers=headers)
 
     def snapshot(self):
-        return {str(p.relative_to(self.planner_dir)): p.read_bytes()
+        return {p.relative_to(self.planner_dir).as_posix(): p.read_bytes()
                 for p in self.planner_dir.rglob("*") if p.is_file()}
 
     def test_get_is_read_only_and_reports_conflicts(self):

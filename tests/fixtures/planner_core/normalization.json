@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "dataset_id": "planner-core-normalization-synthetic-v1",
+  "synthetic": true,
+  "description": "虚构的归一化/去重基准：三条来源合并成一条任务、题号不同不合并、日期歧义进待确认、同可信度截止冲突进待确认。gold.tasks 与 gold.clusters 按下标一一对应；gold.tasks[].id 供 review_ids 引用。",
+  "cases": [
+    {
+      "case_id": "n1_three_sources_one_task",
+      "observations": [
+        {
+          "source": "moodle",
+          "source_id": "m-9001",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Assignment 3: Retrieval Evaluation",
+          "task_type": "assignment",
+          "task_number": 3,
+          "due_at": "2026-12-11T23:59:00",
+          "due_date": "2026-12-11",
+          "due_precision": "datetime",
+          "confirmed_by": "official"
+        },
+        {
+          "source": "artemis",
+          "source_id": "a-77",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Assignment 3: Retrieval Evaluation (reworked)",
+          "task_type": "assignment",
+          "task_number": 3,
+          "due_at": "2026-12-11T23:59:00",
+          "due_date": "2026-12-11",
+          "due_precision": "datetime",
+          "confirmed_by": "official"
+        },
+        {
+          "source": "gmail",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Assignment 3: Retrieval Evaluation",
+          "task_type": "assignment",
+          "task_number": 3,
+          "due_date": "2026-12-11",
+          "due_precision": "date",
+          "confirmed_by": "professor"
+        },
+        {
+          "source": "moodle",
+          "source_id": "m-9100",
+          "course_key": "GEN0002",
+          "course": "Cognitive Architectures",
+          "semester": "2026W",
+          "title": "Lecture 5: Memory Systems",
+          "task_type": "lecture",
+          "due_date": "2026-12-09",
+          "due_precision": "date",
+          "confirmed_by": "official"
+        }
+      ],
+      "gold": {
+        "clusters": [[0, 1, 2], [3]],
+        "tasks": [
+          {
+            "id": "n1-assignment",
+            "course_key": "GEN0001",
+            "task_type": "assignment",
+            "due_date": "2026-12-11"
+          },
+          {
+            "id": "n1-lecture",
+            "course_key": "GEN0002",
+            "task_type": "lecture",
+            "due_date": "2026-12-09"
+          }
+        ],
+        "review_ids": []
+      }
+    },
+    {
+      "case_id": "n2_number_split",
+      "observations": [
+        {
+          "source": "moodle",
+          "source_id": "m-4",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Assignment 4: Prompting",
+          "task_type": "assignment",
+          "task_number": 4,
+          "due_at": "2026-12-04T23:59:00",
+          "due_date": "2026-12-04",
+          "due_precision": "datetime",
+          "confirmed_by": "official"
+        },
+        {
+          "source": "forum",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Assignment 4: Prompting",
+          "task_type": "assignment",
+          "task_number": 4,
+          "due_date": "2026-12-04",
+          "due_precision": "date",
+          "confirmed_by": "tutor"
+        },
+        {
+          "source": "moodle",
+          "source_id": "m-5",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Assignment 5: RAG Pipelines",
+          "task_type": "assignment",
+          "task_number": 5,
+          "due_at": "2026-12-11T23:59:00",
+          "due_date": "2026-12-11",
+          "due_precision": "datetime",
+          "confirmed_by": "official"
+        }
+      ],
+      "gold": {
+        "clusters": [[0, 1], [2]],
+        "tasks": [
+          {
+            "id": "n2-assignment-4",
+            "course_key": "GEN0001",
+            "task_type": "assignment",
+            "due_date": "2026-12-04"
+          },
+          {
+            "id": "n2-assignment-5",
+            "course_key": "GEN0001",
+            "task_type": "assignment",
+            "due_date": "2026-12-11"
+          }
+        ],
+        "review_ids": []
+      }
+    },
+    {
+      "case_id": "n3_ambiguous_date_review",
+      "observations": [
+        {
+          "source": "moodle",
+          "source_id": "m-q2",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Quiz 2",
+          "task_type": "quiz",
+          "due_at": "03/04/2027",
+          "issues": {"due": "ambiguous_date"},
+          "confirmed_by": "official"
+        }
+      ],
+      "gold": {
+        "clusters": [[0]],
+        "tasks": [
+          {
+            "id": "n3-quiz",
+            "course_key": "GEN0001",
+            "task_type": "quiz",
+            "due_date": null
+          }
+        ],
+        "review_ids": ["n3-quiz"]
+      }
+    },
+    {
+      "case_id": "n4_due_conflict_review",
+      "observations": [
+        {
+          "source": "moodle",
+          "source_id": "m-6",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Assignment 6: Evaluation Harness",
+          "task_type": "assignment",
+          "task_number": 6,
+          "due_at": "2026-12-18T23:59:00",
+          "due_date": "2026-12-18",
+          "due_precision": "datetime",
+          "confirmed_by": "official"
+        },
+        {
+          "source": "artemis",
+          "source_id": "a-6",
+          "course_key": "GEN0001",
+          "course": "Generative AI",
+          "semester": "2026W",
+          "title": "Assignment 6: Evaluation Harness",
+          "task_type": "assignment",
+          "task_number": 6,
+          "due_at": "2026-12-19T23:59:00",
+          "due_date": "2026-12-19",
+          "due_precision": "datetime",
+          "confirmed_by": "official"
+        }
+      ],
+      "gold": {
+        "clusters": [[0, 1]],
+        "tasks": [
+          {
+            "id": "n4-assignment",
+            "course_key": "GEN0001",
+            "task_type": "assignment",
+            "due_date": "2026-12-18"
+          }
+        ],
+        "review_ids": ["n4-assignment"]
+      }
+    }
+  ]
+}

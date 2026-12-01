@@ -3150,6 +3150,250 @@ function dateReviewCard(item, conflict) {
   return card;
 }
 
+// ---------------------------------------------------------------- page: smart plan
+
+// The intelligent layer (planner_core) reports these codes; keep the labels short here.
+const SP_RULES = {
+  C2_IMPLAUSIBLE_TIME: "时间可疑",
+  C3_PAST_DUE: "已经过期",
+  C4_DUPLICATE_UNMERGED: "重复未合并",
+  C5_TIME_OVERLAP: "时间重叠",
+  C6_DEADLINE_LATE: "晚于截止",
+  C7_DAILY_OVERLOAD: "单日超量",
+  C8_COMMUTE_GAP: "通勤不足",
+  C9_CAPACITY_DEFICIT: "时间不够",
+  C10_HIGH_PRIORITY_DROPPED: "高优先级被放弃",
+  C11_OUTSIDE_WAKING: "睡眠时段",
+  C12_COMMITMENT_OVERLAP: "课表重叠"
+};
+const SP_DROP = {
+  DEADLINE_PASSED: "截止已过",
+  DEADLINE_TOO_OLD: "过期太久",
+  TASK_TOO_LONG: "任务太长",
+  CAPACITY_DEFICIT: "本周时间不够",
+  NO_FREE_SLOT: "没有合适空档"
+};
+
+function spIso(day) {
+  return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+}
+function spDate(iso) {
+  const day = new Date(iso + "T00:00:00");
+  return isNaN(day) ? null : day;
+}
+function spShiftWeek(week, delta) {
+  const day = spDate(week) || new Date();
+  day.setDate(day.getDate() + delta * 7);
+  return spIso(day);
+}
+function spHours(minutes) {
+  return (Math.round((Number(minutes) || 0) / 6) / 10) + " h";
+}
+function spMeter(value) {
+  const fill = h("i");
+  fill.style.width = Math.round(Math.max(0, Math.min(1, Number(value) || 0)) * 100) + "%";
+  return h("div", { class: "bar" }, fill);
+}
+
+async function viewSmartPlan(arg) {
+  const week = /^\d{4}-\d{2}-\d{2}$/.test(arg || "") ? arg : null;
+  const body = h("div", { class: "sp-host" });
+  show(pageHead("智能排程", "把检查记录、能力画像和约束求解合成一周计划。",
+       "这一页只在本机计算，不写计划文件。排程器优先用 CP-SAT；没有 OR-Tools 时自动退回纯 Python 兜底。"),
+       body);
+  await load(body, async () => smartPlanPage(await api("/smart-plan" + (week ? "?week=" + week : ""))), "smart-plan");
+}
+
+function smartPlanPage(report) {
+  const plan = report.plan || {};
+  const items = plan.items || [];
+  const commitments = report.commitments || [];
+  const summary = report.summary || {};
+  const week = report.week_start;
+  const end = report.week_end || week;
+  const days = [];
+  for (let index = 0; index < 7; index++) {
+    const day = spDate(week);
+    day.setDate(day.getDate() + index);
+    days.push(spIso(day));
+  }
+  const nav = h("div", { class: "toolbar sp-nav" },
+    button("← 上一周", () => { location.hash = "#/smart-plan/" + spShiftWeek(week, -1); }),
+    button("回到本周", () => { location.hash = "#/smart-plan"; }),
+    button("下一周 →", () => { location.hash = "#/smart-plan/" + spShiftWeek(week, 1); }),
+    h("span", { class: "grow" }),
+    chip(report.mode === "demo" ? "演示数据" : "真实 Planner 数据", report.mode === "demo" ? "warn" : "ok"),
+    chip(plan.solver === "cpsat" ? "CP-SAT" : "Python 兜底", "accent"),
+    h("span", { class: "muted small" }, "周 " + week + " – " + end));
+
+  const hero = h("section", { class: "card sp-hero" },
+    h("p", { class: "sp-kicker" }, "本周闭环结果"),
+    h("h2", { class: "sp-headline" }, summary.headline || "还没有可显示的结果。"),
+    h("div", { class: "sp-stats" },
+      h("div", { class: "sp-stat" }, h("span", null, "排入"), h("strong", null, String(summary.scheduled_tasks || 0)), h("span", null, spHours(summary.scheduled_minutes))),
+      h("div", { class: "sp-stat" }, h("span", null, "按时 / 迟到"), h("strong", null, String(summary.on_time || 0) + " / " + String(summary.late || 0))),
+      h("div", { class: "sp-stat" }, h("span", null, "放弃"), h("strong", null, String(summary.dropped || 0))),
+      h("div", { class: "sp-stat" }, h("span", null, "冲突 / 待确认"), h("strong", null, String((report.conflicts && report.conflicts.summary && report.conflicts.summary.total) || 0) + " / " + String(summary.review || 0)))));
+
+  const warnings = (report.warnings || []).length
+    ? notice((report.warnings || []).join(" "), "info") : null;
+
+  const grid = h("div", { class: "sp-grid" }, days.map(date => {
+    const mine = items.filter(item => item.date === date).sort((a, b) => a.start.localeCompare(b.start));
+    const fixed = commitments.filter(item => item.date === date).sort((a, b) => a.start.localeCompare(b.start));
+    const minutes = mine.reduce((total, item) => total + (Number(item.minutes) || 0), 0);
+    const day = spDate(date);
+    const label = `${day.getMonth() + 1}/${day.getDate()} ${WEEKDAYS[day.getDay()]}`;
+    return h("section", { class: "sp-day" + (date === report.today ? " today" : "") },
+      h("header", { class: "sp-day-head" },
+        h("span", { class: "sp-day-name" }, label),
+        h("span", { class: "sp-day-load" }, minutes ? spHours(minutes) : "—")),
+      fixed.length ? h("div", { class: "sp-fixed-list" }, fixed.map(item =>
+        h("div", { class: "sp-fixed" },
+          h("span", { class: "sp-time" }, item.start + "–" + item.end),
+          h("span", { class: "sp-fixed-title" }, item.title),
+          item.location ? h("span", { class: "sp-loc" }, item.location) : null))) : null,
+      mine.length ? h("div", { class: "sp-items" }, mine.map(item => smartPlanItem(item, report)))
+        : h("p", { class: "sp-rest" }, fixed.length ? "只有固定安排" : "空闲"));
+  }));
+
+  const columns = h("div", { class: "sp-columns" },
+    smartProfileCard(report.profile),
+    smartReviewCard(report.review_plan),
+    smartConflictCard(report),
+    smartHeldCard(report.held_tasks),
+    smartDroppedCard(plan.dropped),
+    smartSourcesCard(report));
+
+  return h("div", { class: "sp-page" },
+    hero, nav, warnings, grid,
+    h("p", { class: "sp-legend muted small" },
+      "排程解释都来自固定课表、每日上限和截止时间；" +
+      "排不下的任务会写清原因（时间不够 / 任务太长 / 过期太久），不会假装排得下。"),
+    columns);
+}
+
+function smartPlanItem(item, report) {
+  const facts = (report.plan && report.plan.explanations && report.plan.explanations[item.task_id]) || [];
+  const summary = facts.find(fact => fact.kind === "summary");
+  const more = facts.filter(fact => fact.kind !== "summary");
+  const title = h("div", { class: "sp-item-title" }, item.title);
+  const meta = [item.course_key || "", item.chunk_count > 1 ? `第 ${item.chunk_index + 1}/${item.chunk_count} 段` : ""]
+    .filter(Boolean).join(" · ");
+  return h("div", { class: "sp-item p" + (Number(item.priority) || 3) },
+    h("div", { class: "sp-item-top" },
+      h("span", { class: "sp-time" }, item.start + "–" + item.end),
+      chip("P" + (item.priority || 3), Number(item.priority) >= 4 ? "warn" : "")),
+    title,
+    meta ? h("div", { class: "sp-item-meta muted small" }, meta) : null,
+    more.length ? h("details", { class: "sp-why" },
+      h("summary", null, summary ? summary.text : "为什么排在这里"),
+      more.map(fact => h("p", null, fact.text))) : null);
+}
+
+function smartProfileCard(profile) {
+  const courses = (profile && profile.courses) || [];
+  if (!courses.length) {
+    return h("div", { class: "card sp-card" }, h("h3", null, "能力画像"),
+      empty("还没有足够的学习记录（测验、完成度或自评）。"));
+  }
+  return h("div", { class: "card sp-card" },
+    h("h3", null, "能力画像"),
+    h("p", { class: "muted small" }, "由小测、任务完成度和自评估计；不确定性越高，越应该用一次小测来校准。"),
+    courses.map(course => {
+      const weak = [...(course.topics || [])].sort((a, b) => (a.mastery || 0) - (b.mastery || 0)).slice(0, 3);
+      return h("div", { class: "sp-course" },
+        h("div", { class: "sp-course-head" },
+          h("span", null, course.course || course.course_key),
+          h("span", { class: "muted small" }, Math.round((course.mastery || 0) * 100) + "%")),
+        spMeter(course.mastery),
+        weak.map(topic => h("div", { class: "sp-topic" },
+          h("span", null, topic.topic),
+          h("span", { class: "muted small" },
+            Math.round((topic.mastery || 0) * 100) + "% · 不确定 " + Math.round((topic.uncertainty || 0) * 100) + "%"))));
+    }));
+}
+
+function smartReviewCard(rows) {
+  if (!(rows || []).length) {
+    return h("div", { class: "card sp-card" }, h("h3", null, "考前复习预算"),
+      empty("最近没有考试，暂不分配复习预算。"));
+  }
+  return h("div", { class: "card sp-card" },
+    h("h3", null, "考前复习预算"),
+    h("p", { class: "muted small" }, "按「薄弱程度 × 考试权重 × 遗忘速度」分配，最多 8 个知识点。"),
+    (rows || []).map(row => h("div", { class: "sp-review" },
+      h("div", { class: "sp-course-head" },
+        h("span", null, row.title),
+        h("span", { class: "muted small" }, String(row.minutes) + " 分钟 · P" + row.priority)),
+      h("p", { class: "small muted" }, row.reason || ""))));
+}
+
+function smartConflictCard(report) {
+  const conflicts = (report && report.conflicts && report.conflicts.conflicts) || [];
+  const review = (report && report.conflicts && report.conflicts.needs_review) || [];
+  return h("div", { class: "card sp-card" },
+    h("h3", null, "冲突与待确认"),
+    conflicts.length ? h("div", { class: "sp-conflicts" }, conflicts.slice(0, 8).map(item =>
+      h("div", { class: "sp-conflict" },
+        h("div", { class: "sp-conflict-head" },
+          chip(SP_RULES[item.rule] || item.rule, item.severity === "blocking" ? "bad" : "warn"),
+          h("span", { class: "muted small" }, item.date || "")),
+        h("p", null, item.detail || item.explanation || "")))) : empty("没有检测到冲突。"),
+    review.length ? h("div", null,
+      h("h4", null, "待人工确认"),
+      review.slice(0, 6).map(item => h("div", { class: "sp-review" },
+        h("div", { class: "sp-course-head" }, h("span", null, item.title),
+          h("span", { class: "muted small" }, Math.round((item.confidence || 0) * 100) + "%")),
+        h("p", { class: "small muted" }, (item.reasons || []).join("；"))))) : null);
+}
+
+function smartHeldCard(rows) {
+  if (!(rows || []).length) return null;
+  return h("div", { class: "card sp-card" },
+    h("h3", null, "等确认后再排"),
+    h("p", { class: "muted small" }, "数据还不确定的任务不会进入排程，避免把猜测写进计划。"),
+    (rows || []).map(item => {
+      const reasons = (item.issues || []).filter(issue => issue.review).map(issue => issue.detail);
+      return h("div", { class: "sp-review" },
+        h("div", { class: "sp-course-head" }, h("span", null, item.title),
+          h("span", { class: "muted small" }, Math.round((item.confidence || 0) * 100) + "%")),
+        h("p", { class: "small muted" }, reasons.join("；") || "置信度低于门槛。"));
+    }));
+}
+
+function smartDroppedCard(rows) {
+  if (!(rows || []).length) return null;
+  return h("div", { class: "card sp-card" },
+    h("h3", null, "没有排入的任务"),
+    (rows || []).map(item => h("div", { class: "sp-review" },
+      h("div", { class: "sp-course-head" },
+        h("span", null, item.title),
+        chainDrop(item)),
+      h("p", { class: "small muted" }, item.detail || ""))));
+}
+function chainDrop(item) {
+  return h("span", { class: "muted small" }, SP_DROP[item.reason_code] || item.reason_code);
+}
+
+function smartSourcesCard(report) {
+  const sources = report.sources || {};
+  const normalization = report.normalization || {};
+  const codes = normalization.error_counts || {};
+  return h("div", { class: "card sp-card" },
+    h("h3", null, "数据与归一化"),
+    h("p", { class: "muted small" },
+      `来源记录 ${sources.observations || 0} 条 → 合并为 ${normalization.tasks || 0} 条任务；` +
+      `合并 ${normalization.merged || 0} 条，待确认 ${normalization.requires_review || 0} 条。`),
+    Object.keys(codes).length
+      ? h("p", { class: "muted small" }, "合并时发现：" +
+          Object.entries(codes).map(([code, count]) => code + "×" + count).join("、"))
+      : null,
+    h("p", { class: "muted small" },
+      `固定安排 ${sources.commitments || 0} 项；学习事件 ${sources.events || 0} 条。`));
+}
+
+
 // ---------------------------------------------------------------- page: conflicts & changes
 
 const CONFLICT_RULES = {
@@ -3420,6 +3664,7 @@ function route() {
   else if (page === "grades") viewGrades();
   else if (page === "artemis") viewExercises(/^\d+$/.test(arg || "") ? Number(arg) : null);
   else if (page === "conflicts") viewConflicts();
+  else if (page === "smart-plan") viewSmartPlan(arg);
   else if (page === "sync") viewSync();
   else if (page === "date-review") viewDateReview();
   else if (page === "tumonline") viewTumonline(arg);
