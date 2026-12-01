@@ -29,6 +29,7 @@ import hashlib
 import json
 import re
 import sys
+from contextlib import nullcontext
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -499,6 +500,108 @@ def read_ledger(root):
     return data
 
 
+def _calendar_period(start, end, ledger=None):
+    first, last = _day(start, "课表开始日期"), _day(end, "课表结束日期")
+    if first > last:
+        raise ConflictError("课表结束日期必须等于或晚于开始日期。")
+    if ledger and (start < ledger["semester"]["start"] or end > ledger["semester"]["end"]):
+        raise ConflictError("请选择既有安排基线的学期范围内的日期。")
+    return first, last
+
+
+def tumonline_window(root, start, end):
+    first, last = _calendar_period(start, end, read_ledger(root))
+    today = planner.berlin_now().date()
+    # The calendar tool filters relative to a time of day. Pad both ends, then filter by date here.
+    before = max(0, (today - first).days) + 2
+    after = max(0, (last - today).days) + 2
+    if max(before, after) > 400:
+        raise ConflictError("所选日期超出 TUMonline 日历工具可读取的范围。")
+    return before, after
+
+
+def _tumonline_commitment(event):
+    """Keep only the calendar fields needed by the local conflict rules."""
+    if not isinstance(event, dict) or event.get("cancelled"):
+        return None
+    event_id, course_key = event.get("id"), event.get("module_code")
+    if not isinstance(event_id, str) or not event_id.strip() or not isinstance(course_key, str):
+        return None
+    course_key = course_key.strip().upper()
+    if not course_key:
+        return None
+    try:
+        begin, end = (datetime.fromisoformat(event.get(key)) for key in ("start", "end"))
+    except (TypeError, ValueError):
+        return None
+    if begin.tzinfo is not None:
+        begin = planner.berlin_now(begin)
+    if end.tzinfo is not None:
+        end = planner.berlin_now(end)
+    start_time, end_time = begin.strftime("%H:%M"), end.strftime("%H:%M")
+    if begin.date() != end.date() or start_time >= end_time:
+        return None
+    locations = event.get("locations")
+    places = {p.strip() for p in locations if isinstance(p, str) and p.strip()} if isinstance(locations, list) else set()
+    title = event.get("title")
+    return {"id": f"tumonline:{event_id.strip()}", "type": "exam" if event.get("exam") else "class",
+            "course_key": course_key, "title": title if isinstance(title, str) and title.strip() else course_key,
+            "recurrence": "once", "date": begin.date().isoformat(), "start": start_time, "end": end_time,
+            "location": next(iter(places)) if len(places) == 1 else None}
+
+
+def import_tumonline_calendar(root, events, start, end, *, preview=None):
+    """Preview or append dated TUMonline commitments without replacing existing rows."""
+    if not isinstance(events, list):
+        raise ConflictError("TUMonline 日历返回了无法读取的课表。")
+    root = Path(root)
+    with planner.planner_lock(root) if preview is not None else nullcontext():
+        ledger = read_ledger(root)
+        first, _ = _calendar_period(start, end, ledger)
+        if ledger is None:
+            ledger = {"version": 1, "timezone": TIMEZONE, "semester": {"start": start, "end": end},
+                      "special_dates": {}, "commitments": []}
+        semester_start = _day(ledger["semester"]["start"])
+        existing = [normalize_commitment(c) for c in ledger["commitments"]]
+        by_id = {c["id"]: c for c in existing}
+        additions = []
+        counts = {"existing": 0, "different": 0, "skipped": 0}
+        slot_keys = ("course_key", "type", "start", "end")
+        for event in events:
+            row = _tumonline_commitment(event)
+            if row is None:
+                counts["skipped"] += 1
+                continue
+            if not start <= row["date"] <= end:
+                continue
+            old = by_id.get(row["id"])
+            if old:
+                same = all(old.get(key) == row[key] for key in (*slot_keys, "date", "location"))
+                counts["existing" if same else "different"] += 1
+                continue
+            active = active_commitments(existing, _day(row["date"]), semester_start)
+            matching = next((c for c in active if all(c[key] == row[key] for key in slot_keys)), None)
+            if matching:
+                different_place = matching.get("location") and row["location"] and matching["location"] != row["location"]
+                counts["different" if different_place else "existing"] += 1
+                continue
+            additions.append(row)
+            saved = normalize_commitment(row)
+            by_id[saved["id"]] = saved
+            existing.append(saved)
+        additions.sort(key=lambda c: (c["date"], c["start"], c["id"]))
+        _safe(additions)
+        fingerprint = _digest([ledger, first.isoformat(), end, additions, counts])
+        if preview is None:
+            return {"preview": fingerprint, "new": len(additions), "examples": additions[:8], **counts}
+        if fingerprint != preview:
+            raise ConflictError("课表或安排基线已更新，请重新预览后确认。")
+        if additions:
+            ledger["commitments"].extend(additions)
+            planner._write_json(root / LEDGER, ledger)
+        return {"ok": True, "imported": len(additions), **counts}
+
+
 def read_changes(root):
     data = _read_json(Path(root) / CHANGES, CHANGES)
     if data is None:
@@ -629,7 +732,7 @@ def report(root):
     table = read_commute(root)
     if ledger is None:
         return {"version": 1, "setup_required": True,
-                "hint": f"还没有 {LEDGER}。运行 python -I conflict_engine.py init 生成模板，填好固定课表后再看冲突。",
+                "hint": f"还没有 {LEDGER}。导入 TUMonline 课表，或运行 python -I conflict_engine.py init 手动填写固定课表。",
                 "rules": RULES, "summary": _empty_summary(),
                 "conflicts": [], "needs_review": [], "opportunities": [],
                 "commute": _commute_view(table, None, changes),
@@ -646,6 +749,7 @@ def report(root):
         if item["id"] in acked:
             item["acked_at"] = acked[item["id"]]
     result["setup_required"] = False
+    result["semester"] = ledger["semester"]
     result["commute"] = _commute_view(table, ledger, changes)
     result["sources"] = {"ledger": True, "changes": (root / CHANGES).exists(),
                          "receipts": (root / RECEIPTS).exists(),

@@ -408,6 +408,22 @@ class Api:
         self.confirmed(data)
         return await self.planned(conflict_engine.ingest, data.get("changes"))
 
+    async def conflicts_calendar(self, request: Request):
+        data = await self.body(request)
+        start, end = self.text(data, "start"), self.text(data, "end")
+        preview = None
+        if "preview" in data:
+            self.confirmed(data)
+            preview = self.text(data, "preview")
+        if "tumonline_calendar" not in self.tools:
+            raise BadRequest("当前运行方式未提供 TUMonline 日历。")
+        before, after = await self.planned(conflict_engine.tumonline_window, start, end)
+        feed = await self.call("tumonline_calendar", days_before=before, days_after=after)
+        if isinstance(feed, dict) and feed.get("error"):
+            return {"error": feed["error"]}
+        events = feed.get("events") if isinstance(feed, dict) else None
+        return await self.planned(conflict_engine.import_tumonline_calendar, events, start, end, preview=preview)
+
     async def conflicts_ack(self, request: Request):
         data = await self.body(request)
         self.confirmed(data)
@@ -637,16 +653,17 @@ npm run build</pre>
 """
 
 
-class MissingPlannerPage:
-    """Raw ASGI page for /planner until master-program-planner/dist has been built.
-
-    Plain HTML without inline styles or scripts, so the strict CSP needs no exception.
-    """
+class CoursePlannerFiles:
+    """Serve the build as soon as its index exists, including after app startup."""
 
     def __init__(self, dist: Path):
-        self.dist = Path(dist)
+        self.index = Path(dist) / "index.html"
+        self.static = StaticFiles(directory=dist, html=True, check_dir=False)
 
     async def __call__(self, scope, receive, send):
+        if await run_in_threadpool(self.index.is_file):
+            await self.static(scope, receive, send)
+            return
         body = MISSING_PLANNER_HTML.encode()
         await send({"type": "http.response.start", "status": 200,
                     "headers": [(b"content-type", b"text/html; charset=utf-8"),
@@ -714,9 +731,6 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
                course_planner_dist: Path = COURSE_PLANNER_DIST, tailnet: Tailnet | None = None):
     api = Api(tools, map_path, opener, planner_dir)
     presence = Presence()
-    planner_build = (Mount("/planner", StaticFiles(directory=course_planner_dist, html=True))
-                     if course_planner_dist.is_dir() else
-                     Mount("/planner", MissingPlannerPage(course_planner_dist)))
     routes = [
         Route("/api/ping", _endpoint(ping)),
         Route("/api/alive", AliveApp(presence)),
@@ -739,6 +753,7 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/focus/import", _endpoint(api.focus_import), methods=["POST"]),
         Route("/api/conflicts", _endpoint(api.conflicts)),
         Route("/api/conflicts/ingest", _endpoint(api.conflicts_ingest), methods=["POST"]),
+        Route("/api/conflicts/calendar", _endpoint(api.conflicts_calendar), methods=["POST"]),
         Route("/api/conflicts/ack", _endpoint(api.conflicts_ack), methods=["POST"]),
         Route("/api/conflicts/commute", _endpoint(api.conflicts_commute), methods=["POST"]),
         Route("/api/deadlines", _endpoint(api.deadlines)),
@@ -757,7 +772,7 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/sync", _endpoint(api.sync), methods=["POST"]),
         Route("/api/open-folder", _endpoint(api.open_folder), methods=["POST"]),
         Route("/planner", planner_redirect),
-        planner_build,
+        Mount("/planner", CoursePlannerFiles(course_planner_dist)),
         Mount("/", StaticFiles(directory=web_dir, html=True)),
     ]
     app = Starlette(routes=routes)

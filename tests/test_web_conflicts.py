@@ -11,7 +11,9 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +168,86 @@ class ConflictsWebTest(unittest.TestCase):
                                       {"changes": [self.new_change(**kw)], "confirm": True})
                 self.assertEqual(status, 400)
                 self.assertEqual(before, self.snapshot())
+
+    def calendar_feed(self, events):
+        berlin_now = web.planner.berlin_now
+        instant = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
+        clock = patch.object(web.planner, "berlin_now", side_effect=lambda when=None: berlin_now(when or instant))
+        clock.start()
+        self.addCleanup(clock.stop)
+        calls = []
+
+        def fake_calendar(**arguments):
+            calls.append(arguments)
+            return {"events": events}
+
+        self.app.app.state.api.tools["tumonline_calendar"] = fake_calendar
+        return calls
+
+    @staticmethod
+    def calendar_event(**fields):
+        return {"id": "42", "module_code": "MGTHN0133", "title": "虚构课程",
+                "start": "2026-12-03T13:00:00+00:00", "end": "2026-12-03T15:00:00+00:00",
+                "locations": ["HN · Bildungscampus"], **fields}
+
+    def test_calendar_first_import_previews_then_detects_conflicts(self):
+        path = "/api/conflicts/calendar"
+        ledger = self.planner_dir / "安排基线.json"
+        ledger.unlink()
+        period = self.data["semester"]
+        calls = self.calendar_feed([self.calendar_event(), self.calendar_event(id="99", cancelled=True)])
+        before = self.snapshot()
+        self.assertTrue(self.get("/api/conflicts")[1]["setup_required"])
+        self.assertEqual(calls, [])
+        status, preview = self.post(path, period)
+        self.assertEqual(status, 200)
+        self.assertEqual((preview["new"], preview["skipped"]), (1, 1))
+        self.assertEqual((preview["examples"][0]["start"], preview["examples"][0]["end"]), ("14:00", "16:00"))
+        self.assertEqual(before, self.snapshot())
+        save = {**period, "preview": preview["preview"]}
+        self.assertEqual(self.post(path, save)[0], 400)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(self.post(path, {**save, "confirm": True})[1]["imported"], 1)
+        after = self.snapshot()
+        self.assertEqual(set(after) - set(before), {"安排基线.json"})
+        self.assertEqual(before, {k: after[k] for k in before})
+        self.assertEqual(self.get("/api/conflicts")[1]["summary"]["blocking"], 1)
+
+    def test_calendar_preserves_manual_rows_and_previous_imports(self):
+        path = "/api/conflicts/calendar"
+        events = [self.calendar_event(), self.calendar_event(id="43", module_code="INHN9999", exam=True,
+                                                           locations=["Room 1", "Room 2"])]
+        self.calendar_feed(events)
+        period = self.data["semester"]
+        _, preview = self.post(path, period)
+        self.assertEqual((preview["new"], preview["existing"]), (1, 1))
+        self.assertEqual(preview["examples"][0]["type"], "exam")
+        self.assertIsNone(preview["examples"][0]["location"])
+        self.assertEqual(self.post(path, {**period, "preview": preview["preview"], "confirm": True})[0], 200)
+        ledger = json.loads((self.planner_dir / "安排基线.json").read_text(encoding="utf-8"))
+        self.assertEqual(ledger["commitments"][:2], self.data["commitments"])
+        _, repeat = self.post(path, period)
+        self.assertEqual((repeat["new"], repeat["existing"]), (0, 2))
+        events[1]["locations"] = ["Room 3"]
+        before = self.snapshot()
+        _, changed = self.post(path, period)
+        self.assertEqual((changed["new"], changed["different"]), (0, 1))
+        self.assertEqual(before, self.snapshot())
+
+    def test_calendar_rejects_a_stale_preview_and_out_of_range_dates(self):
+        path = "/api/conflicts/calendar"
+        events = [self.calendar_event(module_code="INHN9999")]
+        calls = self.calendar_feed(events)
+        period = self.data["semester"]
+        before = self.snapshot()
+        self.assertEqual(self.post(path, {**period, "start": "2026-01-01"})[0], 400)
+        self.assertEqual(calls, [])
+        _, preview = self.post(path, period)
+        events[0]["locations"] = ["Room 4"]
+        status, error = self.post(path, {**period, "preview": preview["preview"], "confirm": True})
+        self.assertEqual(status, 400)
+        self.assertIn("重新预览", error["error"])
+        self.assertEqual(before, self.snapshot())
 
     def write_commute(self):
         (self.planner_dir / "通勤时间.json").write_text(json.dumps(

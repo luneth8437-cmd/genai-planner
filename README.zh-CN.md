@@ -96,6 +96,7 @@
 
 课程调课、换教室或取消时，「冲突与变更」页会检查时间重叠、步行和骑车通勤时间，以及受影响的预习任务。
 每条建议附带通知来源和原文。信息不全的通知进入待人工确认队列。通勤时间来自本机参考表。[使用说明](docs/USAGE.md#冲突与变更调课通知)
+点「导入 TUMonline 课表…」可预览并将实际课程与考试加入本地课表，供冲突检测使用。
 
 ![冲突与变更页显示通勤时间和冲突建议](https://github.com/user-attachments/assets/e6902f29-e721-4ecc-879d-3342f5156d21)
 
@@ -230,11 +231,11 @@ genai-planner/
 ├── examples/       课程对照表模板
 ├── extras/         油猴脚本
 ├── tum_moodle_auto.py   入口：所有命令（setup、test、mcp、ui……）
-├── planner.py · practice.py · study_check.py   入口：每晚任务用的命令
+├── planner.py · practice.py · study_check.py · conflict_engine.py   本地计划与冲突检测入口
 └── moodle-ui.bat · chatgpt-bridge.bat          双击启动
 ```
 
-根目录的四个 `.py` 只是入口，代码都在 `src/`；快捷方式、MCP 配置和定时任务都按这几个文件名调用。完整清单见
+根目录的五个 `.py` 是入口，代码都在 `src/`。快捷方式、MCP 配置和定时任务都按这几个文件名调用。完整清单见
 [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)。
 选课规划的源码在 `master-program-planner/`，构建与开发命令：`npm ci`、`npm run dev`、`npm run build`。
 

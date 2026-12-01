@@ -142,7 +142,7 @@ Python 测试均用项目的 Python 加 `-I -B` 运行（测试从 `src/` 加载
 | `tests/test_focus.py` | 番茄钟计时、暂停、跨午夜拆分、统计口径、补录、导入导出及网页路由。 |
 | `tests/test_commute.py` | 通勤参考表的校验、别名归一、对称地点对、实测/估算/同一地点、legacy 兼容形态和未测量清单。 |
 | `tests/test_conflict_engine.py` | 9 条规则、半开区间、逐周展开、幂等、输入脱敏，R2 的步行/骑车判定与估算降级，以及 `report` 只读／`ingest` 合并／`ack` 只写回执／`init` 不覆盖／通勤表导入。 |
-| `tests/test_web_conflicts.py` | 冲突接口的令牌校验、GET 严格只读、写操作需 confirm、回执不触碰计划文件，以及通勤参考表暴露与录入只写 `通勤时间.json`。 |
+| `tests/test_web_conflicts.py` | 冲突接口的令牌与确认校验、纯读取报告、TUMonline 课表预览和导入、通勤参考表及回执。 |
 | `tests/test_plan_dates.cjs` | 网页日期函数在任何浏览器时区下都按柏林日期计算（含夏令时切换）。 |
 | `tests/test_exercise_order.cjs` | Artemis 练习页按发布周分组和排序。 |
 | `tests/test_plan_priority.cjs` | 「建议先做」只从当天课程任务中选，日期未定的事项不显示倒计时。 |

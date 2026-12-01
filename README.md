@@ -112,6 +112,7 @@ records from previous days stay under "History".
 When teaching moves, changes rooms, or is cancelled, the Schedule Changes page checks the affected timetable and work.
 It shows overlaps, walking or cycling time between locations, and study tasks that depend on the moved class.
 Each suggestion includes the notice and its source. Incomplete or unverified notices go to a review queue.
+Use **Import TUMonline timetable** (导入 TUMonline 课表) to preview and add dated classes and exams to the local timetable.
 Walking and cycling times come from a local reference table. See [the conflict detection guide](docs/USAGE.md#冲突与变更调课通知).
 
 ![Schedule Changes page with commute times and conflict suggestions](https://github.com/user-attachments/assets/e6902f29-e721-4ecc-879d-3342f5156d21)
@@ -264,11 +265,11 @@ genai-planner/
 ├── examples/       course-map template
 ├── extras/         Tampermonkey userscript
 ├── tum_moodle_auto.py   entry point: every command (setup, test, mcp, ui, …)
-├── planner.py · practice.py · study_check.py   entry points: commands used by nightly tasks
+├── planner.py · practice.py · study_check.py · conflict_engine.py   local planning and conflicts
 └── moodle-ui.bat · chatgpt-bridge.bat          double-click launchers
 ```
 
-The four `.py` files in the root are only entry points; code lives in `src/`. Shortcuts, MCP configuration and
+The five `.py` files in the root are entry points. Code lives in `src/`. Shortcuts, MCP configuration and
 scheduled tasks call these file names, so do not move or rename them. See
 [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md) for the full list.
 Course Planner source is in `master-program-planner/`; its commands are `npm ci`, `npm run dev` and `npm run build`.

@@ -104,7 +104,9 @@ async function api(path, body) {
     try { data = await response.json(); } catch (e) { throw new ApiError(outdated); }
     if (data && typeof data === "object" && !Array.isArray(data) && data.error) {
       let message = String(data.error);
-      if (/setup/i.test(message)) message += "\n→ 请先在命令行运行：python -I tum_moodle_auto.py setup，保存 TUM 账号和密码。";
+      if (/setup/i.test(message) && !/setup-tumonline/i.test(message)) {
+        message += "\n→ 请先在命令行运行：python -I tum_moodle_auto.py setup，保存 TUM 账号和密码。";
+      }
       throw new ApiError(message);
     }
     return data;
@@ -3009,8 +3011,8 @@ function commuteDetail(item) {
 
 async function viewConflicts() {
   const body = h("div");
-  show(pageHead("冲突与变更", "调课通知进来后，用本地规则找出受影响的既有安排；系统只提议，不自动改计划。",
-       "全部在本机计算：不联网、不调 LLM、不读凭据。通勤时间是你在路线规划工具里分别查好步行/骑车分钟数后录入的离线参考表，本页不调用任何地图服务。每条结论都带来源、身份和原文。"),
+  show(pageHead("冲突与变更", "检查调课后的时间重叠和通勤时间。",
+       "冲突检测在本机进行。主动导入课表时会读取 TUMonline 日历。每条变更建议都附带来源。"),
        body);
   await load(body, async () => conflictsPage(await api("/conflicts")));
 }
@@ -3062,8 +3064,43 @@ function conflictsPage(data) {
     } catch (e) { toast(e.message, true); }
   };
 
+  const calendarButton = button("导入 TUMonline 课表…", async () => {
+    calendarButton.disabled = true;
+    try {
+      const today = berlinDate();
+      const first = h("input", { type: "date", class: "field", value: data.semester?.start || shiftDays(today, -7) });
+      const last = h("input", { type: "date", class: "field", value: data.semester?.end || shiftDays(today, 120) });
+      const read = await confirmDialog("读取 TUMonline 课表", [
+        h("p", { class: "small muted" }, "选择要读取的日期。首次导入时，这个区间将成为冲突检测的学期范围。"),
+        h("label", { class: "form-row" }, h("span", null, "开始日期"), first),
+        h("label", { class: "form-row" }, h("span", null, "结束日期"), last),
+      ], "读取并预览");
+      if (!read) return;
+      if (!first.value || !last.value || first.value > last.value) throw new ApiError("请选择有效的开始和结束日期。");
+      const period = { start: first.value, end: last.value };
+      const preview = await api("/conflicts/calendar", period);
+      if (!calendarButton.isConnected) return;
+      const counts = `可新增 ${preview.new} 项，已有 ${preview.existing} 项，原安排与日历不同 ${preview.different} 项，略过 ${preview.skipped} 项。`;
+      const differenceHint = preview.different ? "时间或地点不同的条目已保留原安排。可通过「导入调课通知」提交核实后的变更。" : "";
+      if (!preview.new) { toast(counts + differenceHint); return; }
+      const save = await confirmDialog("确认导入 TUMonline 课表", [
+        h("p", null, counts),
+        differenceHint ? h("p", { class: "small muted" }, differenceHint) : null,
+        h("ul", { class: "small" }, preview.examples.map(c => h("li", null,
+          `${c.date} ${c.start}–${c.end} · ${c.title} · ${c.location || "地点待确认"}`))),
+        preview.new > preview.examples.length ? h("p", { class: "small muted" }, `上面显示前 ${preview.examples.length} 项。`) : null,
+      ], `导入 ${preview.new} 项`);
+      if (!save) return;
+      const result = await api("/conflicts/calendar", { ...period, preview: preview.preview, confirm: true });
+      toast(`已导入 ${result.imported} 项课表安排。`);
+      if (calendarButton.isConnected) await refresh();
+    } catch (e) { toast(e.message, true); }
+    finally { calendarButton.disabled = false; }
+  }, "btn");
+
   const actions = h("div", { class: "toolbar" },
-    button("导入调课通知…", ingest, "btn"),
+    calendarButton,
+    button("导入调课通知…", ingest, "btn ghost"),
     button("录入通勤时间…", importCommute, "btn ghost"),
     button("重新读取", () => refresh(), "btn ghost"),
     h("span", { class: "grow" }),
@@ -3073,7 +3110,7 @@ function conflictsPage(data) {
     return [actions,
       notice(data.hint || "还没有安排基线。", "info"),
       h("div", { class: "card" },
-        h("p", null, "第一次使用：在项目目录运行下面两条命令，再按自己的课表填写生成的文件。"),
+        h("p", null, "手动建课表时，在项目目录运行下面两条命令，再填写生成的文件。"),
         h("pre", { class: "code" }, "python -I conflict_engine.py init\npython -I conflict_engine.py commute-init"),
         h("p", { class: "muted small" }, "填写时请保留地点和习题组，通勤冲突与分组过滤都依赖这两个字段；地点名再录进通勤时间参考表。"))];
   }

@@ -224,13 +224,18 @@ class WebTest(unittest.TestCase):
         status, _, body = request(app, "GET", "/", headers=headers)
         self.assertEqual((status, b"<html" in body.lower()), (200, True))
 
+        late_dist = self.tmp / "not-built"
         missing = web.create_app(self.tools, token=TOKEN, port=PORT, map_path=self.map_path,
                                  opener=self.opened.append, planner_dir=self.planner_dir,
-                                 course_planner_dist=self.tmp / "not-built")
+                                 course_planner_dist=late_dist)
         status, _, body = request(missing, "GET", "/planner/", headers=headers)
         self.assertEqual(status, 200)
         self.assertIn("npm run build".encode(), body)
         self.assertEqual(request(missing, "GET", "/", headers=headers)[0], 200)
+        late_dist.mkdir()
+        (late_dist / "index.html").write_text("<html>built after startup</html>", encoding="utf-8")
+        status, _, body = request(missing, "GET", "/planner/", headers=headers)
+        self.assertEqual((status, b"built after startup" in body), (200, True))
 
     # -- routing and validation ----------------------------------------------
 

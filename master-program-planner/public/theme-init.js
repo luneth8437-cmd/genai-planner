@@ -3,6 +3,6 @@
 try {
   var stored = localStorage.getItem('tum-ui-theme');
   document.documentElement.dataset.theme = stored === 'dark' ? 'dark' : 'light';
-} catch (error) {
+} catch {
   document.documentElement.dataset.theme = 'light';
 }
