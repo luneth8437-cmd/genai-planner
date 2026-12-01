@@ -3017,9 +3017,24 @@ function viewTumonline(section) {
   refresh();
 }
 
-async function viewDateReview() {
+function dateReviewCards(items, onSaved) {
+  const displayed = new Set();
+  const preferred = [...items].sort((a, b) => Number(b.source.startsWith("moodle:")) - Number(a.source.startsWith("moodle:")));
+  return preferred.flatMap(item => {
+    const conflict = item.source_date_review;
+    if (conflict && displayed.has(conflict.id)) {
+      return item.date_review ? [dateReviewCard(item, null, onSaved)] : [];
+    }
+    if (conflict) displayed.add(conflict.id);
+    return [dateReviewCard(item, conflict, onSaved)];
+  });
+}
+
+async function viewDateReview(week) {
   const body = h("div", { class: "panel" }, "正在读取日期…");
-  show(pageHead("日期核对", "确认歧义日期或选择跨来源冲突中采用的截止时间。"), body);
+  const planLink = "#/smart-plan" + (/^\d{4}-\d{2}-\d{2}$/.test(week || "") ? "/" + week : "");
+  show(pageHead("归一化确认", "核对歧义日期，或从多个来源中选择用于智能排程的截止时间。", null,
+    h("a", { class: "btn", href: planLink }, "返回智能排程")), body);
   let signature = null;
   async function refresh() {
     try {
@@ -3033,18 +3048,11 @@ async function viewDateReview() {
       const sourceStatus = (sources || []).map(source => h("p", { class: "muted small" },
         source.name + " · " + (source.ok ? "上次检查 " + boardWhen(source.checked_at)
           : "最近检查失败" + (source.last_success ? " · 上次成功 " + boardWhen(source.last_success) : ""))));
-      const displayed = new Set();
-      const cards = [];
-      const preferred = [...items].sort((a, b) => Number(b.source.startsWith("moodle:")) - Number(a.source.startsWith("moodle:")));
-      for (const item of preferred) {
-        const conflict = item.source_date_review;
-        if (conflict && displayed.has(conflict.id)) {
-          if (item.date_review) cards.push(dateReviewCard(item));
-        } else {
-          if (conflict) displayed.add(conflict.id);
-          cards.push(dateReviewCard(item, conflict));
-        }
-      }
+      const cards = dateReviewCards(items, () => {
+        if (!body.isConnected) return;
+        viewDateReview(week);
+        $("#main").focus();
+      });
       body.replaceChildren(...sourceStatus, ...(cards.length ? cards
         : [empty("当前没有已导入的邮件日期或待核对的截止日期。")]));
     } catch (error) {
@@ -3066,7 +3074,7 @@ function sourceDeadline(candidate) {
     : candidate.date + "（无具体时刻）";
 }
 
-function sourceDateConflict(review) {
+function sourceDateConflict(review, onSaved) {
   const panel = h("section", { class: "board-section" }, h("h4", null, "确认采用的截止时间"));
   const label = { moodle: "Moodle", gmail: "Gmail", outlook: "Outlook", artemis: "Artemis", tumonline: "TUMonline" };
   const names = candidate => [...new Set(candidate.observations.map(row => {
@@ -3100,8 +3108,7 @@ function sourceDateConflict(review) {
         review.confirmation = await api("/date-review/confirm-source", {
           id: review.id, candidate_id: select.value, revision: saved?.revision || 0, confirm: true,
         });
-        viewDateReview();
-        $("#main").focus();
+        onSaved();
       } catch (error) {
         status.textContent = error.message;
         save.disabled = select.disabled = false;
@@ -3118,7 +3125,7 @@ function sourceDateConflict(review) {
   return panel;
 }
 
-function dateReviewCard(item, conflict) {
+function dateReviewCard(item, conflict, onSaved) {
   const review = item.date_review;
   const sourceLabels = { gmail: "Gmail 原邮件", outlook: "Outlook 原邮件" };
   const sourceName = sourceLabels[item.source.split(":", 1)[0]] || item.source;
@@ -3133,7 +3140,7 @@ function dateReviewCard(item, conflict) {
     h("p", null, "原始截止日期 ", h("code", null, item.times.due.raw)),
     match && !conflict ? h("p", { class: "small" }, external(match.url, "可能对应的 Moodle 截止时间"), " · ", boardWhen(match.due_at),
       match.different ? chip("与邮件日期不同", "warn") : null) : null,
-    status, actions, conflict ? sourceDateConflict(conflict) : null);
+    status, actions, conflict ? sourceDateConflict(conflict, onSaved) : null);
   if (!review) {
     status.textContent = item.due_at ? "归一化截止时间 · " + boardWhen(item.due_at)
       : due.date ? "归一化日期 · " + due.date : "具体时间待核对";
@@ -3160,8 +3167,7 @@ function dateReviewCard(item, conflict) {
         review.confirmation = await api("/date-review/confirm", {
           id: review.id, date: select.value, revision: saved?.revision || 0, confirm: true,
         });
-        viewDateReview();
-        $("#main").focus();
+        onSaved();
       } catch (error) {
         status.textContent = error.message;
         confirm.disabled = select.disabled = false;
@@ -3227,9 +3233,33 @@ async function viewSmartPlan(arg) {
   const week = /^\d{4}-\d{2}-\d{2}$/.test(arg || "") ? arg : null;
   const body = h("div", { class: "sp-host" });
   show(pageHead("智能排程", "把检查记录、能力画像和约束求解合成一周计划。",
-       "这一页只在本机计算，不写计划文件。排程器优先用 CP-SAT；没有 OR-Tools 时自动退回纯 Python 兜底。"),
+       "这一页只在本机计算，不写计划文件。排程器优先用 CP-SAT；没有 OR-Tools 时自动退回纯 Python 兜底。",
+       h("a", { class: "btn", href: "#/date-review" + (week ? "/" + week : "") }, "归一化确认")),
        body);
-  await load(body, async () => smartPlanPage(await api("/smart-plan" + (week ? "?week=" + week : ""))), "smart-plan");
+  await load(body, async () => {
+    const [report, dates] = await Promise.all([
+      api("/smart-plan" + (week ? "?week=" + week : "")),
+      api("/date-review").catch(error => ({ error: error.message })),
+    ]);
+    const reviews = (dates.items || []).filter(item => item.date_review || item.source_date_review);
+    const cards = dateReviewCards(reviews, () => {
+      if (!body.isConnected) return;
+      toast("确认已保存，正在重新排程。");
+      viewSmartPlan(week);
+      $("#main").focus();
+    });
+    const reportBody = smartPlanPage(report);
+    if (dates.error || cards.length) {
+      const pending = reviews.some(item =>
+        (item.date_review && !item.date_review.confirmation) ||
+        (item.source_date_review && !item.source_date_review.confirmation));
+      const reviewPanel = h("details", { class: "card sp-card", open: pending },
+        h("summary", null, "归一化确认"),
+        dates.error ? notice(dates.error) : cards);
+      return [reviewPanel, reportBody];
+    }
+    return reportBody;
+  }, "smart-plan");
 }
 
 function smartPlanPage(report) {
@@ -3756,7 +3786,7 @@ function route() {
   else if (page === "conflicts") viewConflicts();
   else if (page === "smart-plan") viewSmartPlan(arg);
   else if (page === "sync") viewSync();
-  else if (page === "date-review") viewDateReview();
+  else if (page === "date-review") viewDateReview(arg);
   else if (page === "tumonline") viewTumonline(arg);
   else viewBoard();
   $("#main").focus();

@@ -151,8 +151,9 @@ def _deadline_minutes(week_start: str, deadline: str) -> int:
 class PlannerPipeline:
     """把五个模块串成一条可重复运行的流水线。"""
 
-    def __init__(self, root=None, *, planner_dir=None, config: PipelineConfig | None = None):
+    def __init__(self, root=None, *, planner_dir=None, map_path=None, config: PipelineConfig | None = None):
         self.config = config or PipelineConfig()
+        self.map_path = map_path
         self.root = Path(root) if root is not None else Path(__file__).resolve().parents[4]
         self.planner_dir = Path(planner_dir) if planner_dir is not None else self.root / "Planner"
 
@@ -162,7 +163,7 @@ class PlannerPipeline:
         observations, commitments, events = [], [], []
         if self.planner_dir.is_dir():
             try:
-                observations = legacy.legacy_observations(self.planner_dir)
+                observations = legacy.legacy_observations(self.planner_dir, map_path=self.map_path)
             except Exception as exc:
                 warnings.append(f"检查记录读取失败（{type(exc).__name__}），本次使用演示数据。")
             try:

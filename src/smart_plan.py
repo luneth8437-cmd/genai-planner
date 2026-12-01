@@ -33,12 +33,12 @@ def _week(value: str | None, today: date) -> str:
 
 
 def build(planner_dir, *, week: str | None = None, mode: str = "auto",
-          today: date | None = None) -> dict:
+          today: date | None = None, map_path=None) -> dict:
     if mode not in ("auto", "live", "demo"):
         raise SmartPlanError("mode 只能是 auto / live / demo。")
     planner_dir = Path(planner_dir)
     week_start = _week(week, today or date.today())
-    pipeline = PlannerPipeline(planner_dir.parent, planner_dir=planner_dir,
+    pipeline = PlannerPipeline(planner_dir.parent, planner_dir=planner_dir, map_path=map_path,
                                config=PipelineConfig())
     try:
         # 演示数据的日期相对目标周生成，所以把「现在」也放到那一周，避免出现未来事件。
