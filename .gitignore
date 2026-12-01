@@ -17,3 +17,7 @@ CLAUDE.local.md
 
 # Screenshots and snapshots written by the Playwright MCP browser tool.
 .playwright-mcp/
+
+# Course planner build artifacts (built locally, shipped inside release packages).
+master-program-planner/node_modules/
+master-program-planner/dist/

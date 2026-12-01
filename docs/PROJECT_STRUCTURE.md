@@ -6,9 +6,10 @@
 或环境变量 `TUM_STUDY_ROOT`）；课程文件在各课的 `Official\`。
 
 ```text
-tum-study-helper\
+genai-planner\
 ├── src/                      全部程序代码（25 个模块，见下文）
 ├── web/                      网页界面：index.html、app.js、style.css、图标
+├── master-program-planner/   选课规划界面（React + Vite；dist/ 不进仓库，发行包会带上）
 ├── tests/
 │   ├── fixtures/             虚构/脱敏的 HTML、JSON 样例（artemis、assign、planner/计划、render、成绩页、课程对照表）
 │   ├── test_*.py             22 个离线测试
@@ -32,7 +33,7 @@ tum-study-helper\
 ├── moodle-ui.bat             双击启动网页界面（带终端，排查问题用）
 ├── chatgpt-bridge.bat        双击连接 ChatGPT 只读版
 ├── requirements.txt
-├── README.md、AGENTS.md、CLAUDE.md、LICENSE
+├── README.md、README.zh-CN.md、AGENTS.md、CLAUDE.md、LICENSE
 └── .gitignore、.gitattributes
 ```
 

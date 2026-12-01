@@ -198,6 +198,40 @@ class WebTest(unittest.TestCase):
         self.assertEqual(headers["cache-control"], "no-store")
         self.assertEqual(request(self.app, "GET", "/", headers={"host": "rebind.example"})[0], 403)
 
+    def test_ping_is_a_credential_free_mode_probe(self):
+        host_only = {"host": f"127.0.0.1:{PORT}"}
+        self.assertEqual(self.get("/api/ping", headers=host_only), (200, {"ok": True}))
+        self.assertEqual(self.get("/api/ping", headers={**GOOD, "origin": f"http://127.0.0.1:{PORT}"})[0], 200)
+        # Host and Origin checks still apply, and other /api routes still need the token.
+        self.assertEqual(self.get("/api/ping", headers={"host": "rebind.example"})[0], 403)
+        self.assertEqual(self.get("/api/ping", headers={**host_only, "origin": "https://evil.example"})[0], 403)
+        self.assertEqual(self.get("/api/deadlines", headers=host_only)[0], 403)
+        self.assertEqual(self.calls, [])
+
+    def test_planner_mount_serves_the_build_and_explains_when_it_is_missing(self):
+        dist = self.tmp / "dist"
+        (dist / "assets").mkdir(parents=True)
+        (dist / "index.html").write_text("<html><body>planner-build</body></html>", encoding="utf-8")
+        (dist / "assets" / "app.js").write_text("console.log(1)", encoding="utf-8")
+        headers = {"host": f"127.0.0.1:{PORT}"}
+        app = web.create_app(self.tools, token=TOKEN, port=PORT, map_path=self.map_path,
+                             opener=self.opened.append, planner_dir=self.planner_dir,
+                             course_planner_dist=dist)
+        status, _, body = request(app, "GET", "/planner/", headers=headers)
+        self.assertEqual((status, b"planner-build" in body), (200, True))
+        self.assertEqual(request(app, "GET", "/planner", headers=headers)[0], 307)
+        self.assertEqual(request(app, "GET", "/planner/assets/app.js", headers=headers)[0], 200)
+        status, _, body = request(app, "GET", "/", headers=headers)
+        self.assertEqual((status, b"<html" in body.lower()), (200, True))
+
+        missing = web.create_app(self.tools, token=TOKEN, port=PORT, map_path=self.map_path,
+                                 opener=self.opened.append, planner_dir=self.planner_dir,
+                                 course_planner_dist=self.tmp / "not-built")
+        status, _, body = request(missing, "GET", "/planner/", headers=headers)
+        self.assertEqual(status, 200)
+        self.assertIn("npm run build".encode(), body)
+        self.assertEqual(request(missing, "GET", "/", headers=headers)[0], 200)
+
     # -- routing and validation ----------------------------------------------
 
     def test_read_routes_pass_arguments(self):

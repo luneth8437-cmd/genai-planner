@@ -38,7 +38,7 @@ from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -128,6 +128,8 @@ class LocalOnly:
         if remote:
             scope["tailnet"] = True  # e.g. no opening folders on this screen for a page on another computer
             return True
+        if scope["path"] == "/api/ping":
+            return True  # mode probe only: exposes no data, and Host/Origin above still apply
         return secrets.compare_digest(headers.get("x-ui-token", "").encode(), self.token)
 
     async def __call__(self, scope, receive, send):
@@ -593,8 +595,42 @@ class AliveApp:
             self.presence.leave()
 
 
+MISSING_PLANNER_HTML = """<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>选课规划界面尚未构建</title>
+<h1>选课规划界面尚未构建</h1>
+<p>本地服务已经运行，但没有找到构建产物 <code>master-program-planner/dist</code>。</p>
+<p>在项目目录里执行：</p>
+<pre>cd master-program-planner
+npm ci
+npm run build</pre>
+<p>完成后刷新本页即可，无需重启服务。也可以把 <code>dist</code> 部署到任意静态托管；
+线上版只提供选课规划，学习助手需要在本机运行。</p>
+</html>
+"""
+
+
+class MissingPlannerPage:
+    """Raw ASGI page for /planner until master-program-planner/dist has been built.
+
+    Plain HTML without inline styles or scripts, so the strict CSP needs no exception.
+    """
+
+    def __init__(self, dist: Path):
+        self.dist = Path(dist)
+
+    async def __call__(self, scope, receive, send):
+        body = MISSING_PLANNER_HTML.encode()
+        await send({"type": "http.response.start", "status": 200,
+                    "headers": [(b"content-type", b"text/html; charset=utf-8"),
+                                (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+
 CODE_DIR = Path(__file__).resolve().parent  # src/: a change here restarts the app
 PROJECT_DIR = CODE_DIR.parent  # entry points, web/
+COURSE_PLANNER_DIST = PROJECT_DIR / "master-program-planner" / "dist"  # built by npm, never committed
 BOOT_ID = secrets.token_hex(8)  # changes with every start, so an open page sees a restart
 
 
@@ -627,6 +663,17 @@ async def version(web_dir: Path) -> dict:
     return {"boot": BOOT_ID, "web": await run_in_threadpool(fingerprint, web_dir, "*")}
 
 
+async def ping(request: Request) -> dict:
+    """Credential-free mode probe: tells the planner page whether a local server is here."""
+    return {"ok": True}
+
+
+async def planner_redirect(request: Request) -> RedirectResponse:
+    """StaticFiles only answers /planner/; send the slashless URL there instead of a 404."""
+    target = "/planner/" + (f"?{request.url.query}" if request.url.query else "")
+    return RedirectResponse(target, status_code=307)
+
+
 def _endpoint(handler):
     async def endpoint(request: Request):
         try:
@@ -638,10 +685,14 @@ def _endpoint(handler):
 
 def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_map.DEFAULT_MAP,
                opener=None, web_dir: Path = WEB_DIR, planner_dir: Path = planner.DEFAULT_DIR,
-               tailnet: Tailnet | None = None):
+               course_planner_dist: Path = COURSE_PLANNER_DIST, tailnet: Tailnet | None = None):
     api = Api(tools, map_path, opener, planner_dir)
     presence = Presence()
+    planner_build = (Mount("/planner", StaticFiles(directory=course_planner_dist, html=True))
+                     if course_planner_dist.is_dir() else
+                     Mount("/planner", MissingPlannerPage(course_planner_dist)))
     routes = [
+        Route("/api/ping", _endpoint(ping)),
         Route("/api/alive", AliveApp(presence)),
         Route("/api/version", _endpoint(lambda request: version(web_dir))),
         Route("/api/board", _endpoint(api.board)),
@@ -675,6 +726,8 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
         Route("/api/map", _endpoint(api.course_map)),
         Route("/api/sync", _endpoint(api.sync), methods=["POST"]),
         Route("/api/open-folder", _endpoint(api.open_folder), methods=["POST"]),
+        Route("/planner", planner_redirect),
+        planner_build,
         Mount("/", StaticFiles(directory=web_dir, html=True)),
     ]
     app = Starlette(routes=routes)
