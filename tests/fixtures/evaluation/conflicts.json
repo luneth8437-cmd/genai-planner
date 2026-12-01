@@ -1,0 +1,399 @@
+{
+  "version": 1,
+  "dataset_id": "group18-conflicts-synthetic-v1",
+  "synthetic": true,
+  "description": "人工标注冲突事件。不是以当前代码输出反推答案。",
+  "cases": [
+    {
+      "case_id": "c01_overlap",
+      "input": {
+        "changes": [
+          {
+            "id": "chg-demo",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": {
+              "date": "2026-12-03",
+              "start": "14:00",
+              "end": "16:00",
+              "location": "Demo Campus"
+            },
+            "source": "moodle:demo",
+            "confidence": 0.95,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [],
+            "deadlines": []
+          }
+        ],
+        "commitments": [
+          {
+            "id": "busy-demo",
+            "type": "class",
+            "course_key": "IMG0002",
+            "title": "Pretend Physics",
+            "weekday": 3,
+            "start": "14:00",
+            "end": "16:00",
+            "location": "Demo Campus",
+            "recurrence": "weekly"
+          }
+        ],
+        "semester": {
+          "start": "2026-10-19",
+          "end": "2027-02-12"
+        }
+      },
+      "expected": {
+        "conflicts": [
+          {
+            "rule": "R1_TIME_OVERLAP",
+            "severity": "blocking",
+            "change_id": "chg-demo",
+            "date": "2026-12-03",
+            "affected": [
+              "busy-demo"
+            ],
+            "interval": [
+              840,
+              960
+            ]
+          }
+        ],
+        "needs_review": []
+      }
+    },
+    {
+      "case_id": "c02_half_open",
+      "input": {
+        "changes": [
+          {
+            "id": "chg-demo",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": {
+              "date": "2026-12-03",
+              "start": "14:00",
+              "end": "16:00",
+              "location": "Demo Campus"
+            },
+            "source": "moodle:demo",
+            "confidence": 0.95,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [],
+            "deadlines": []
+          }
+        ],
+        "commitments": [
+          {
+            "id": "busy-demo",
+            "type": "class",
+            "course_key": "IMG0002",
+            "title": "Pretend Physics",
+            "weekday": 3,
+            "start": "12:00",
+            "end": "14:00",
+            "location": "Demo Campus",
+            "recurrence": "weekly"
+          }
+        ],
+        "semester": {
+          "start": "2026-10-19",
+          "end": "2027-02-12"
+        }
+      },
+      "expected": {
+        "conflicts": [],
+        "needs_review": []
+      }
+    },
+    {
+      "case_id": "c03_low_confidence",
+      "input": {
+        "changes": [
+          {
+            "id": "chg-demo",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": {
+              "date": "2026-12-03",
+              "start": "14:00",
+              "end": "16:00",
+              "location": "Demo Campus"
+            },
+            "source": "moodle:demo",
+            "confidence": 0.2,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [],
+            "deadlines": []
+          }
+        ],
+        "commitments": [
+          {
+            "id": "busy-demo",
+            "type": "class",
+            "course_key": "IMG0002",
+            "title": "Pretend Physics",
+            "weekday": 3,
+            "start": "14:00",
+            "end": "16:00",
+            "location": "Demo Campus",
+            "recurrence": "weekly"
+          }
+        ],
+        "semester": {
+          "start": "2026-10-19",
+          "end": "2027-02-12"
+        }
+      },
+      "expected": {
+        "conflicts": [],
+        "needs_review": [
+          "chg-demo"
+        ]
+      }
+    },
+    {
+      "case_id": "c04_missing_new_time",
+      "input": {
+        "changes": [
+          {
+            "id": "chg-demo",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": null,
+            "source": "moodle:demo",
+            "confidence": 0.95,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [],
+            "deadlines": []
+          }
+        ],
+        "commitments": [
+          {
+            "id": "busy-demo",
+            "type": "class",
+            "course_key": "IMG0002",
+            "title": "Pretend Physics",
+            "weekday": 3,
+            "start": "14:00",
+            "end": "16:00",
+            "location": "Demo Campus",
+            "recurrence": "weekly"
+          }
+        ],
+        "semester": {
+          "start": "2026-10-19",
+          "end": "2027-02-12"
+        }
+      },
+      "expected": {
+        "conflicts": [],
+        "needs_review": [
+          "chg-demo"
+        ]
+      }
+    },
+    {
+      "case_id": "c05_anchor",
+      "input": {
+        "changes": [
+          {
+            "id": "chg-demo",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": {
+              "date": "2026-12-03",
+              "start": "14:00",
+              "end": "16:00",
+              "location": "Demo Campus"
+            },
+            "source": "moodle:demo",
+            "confidence": 0.95,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [
+              {
+                "id": "prep-demo",
+                "date": "2026-12-01",
+                "title": "Prepare"
+              }
+            ],
+            "deadlines": []
+          }
+        ],
+        "commitments": [],
+        "semester": {
+          "start": "2026-10-19",
+          "end": "2027-02-12"
+        }
+      },
+      "expected": {
+        "conflicts": [
+          {
+            "rule": "R4_ANCHOR_BROKEN",
+            "severity": "warning",
+            "change_id": "chg-demo",
+            "date": "2026-12-03",
+            "affected": [
+              "prep-demo"
+            ],
+            "interval": null
+          }
+        ],
+        "needs_review": []
+      }
+    },
+    {
+      "case_id": "c06_deadline_inversion",
+      "input": {
+        "changes": [
+          {
+            "id": "chg-demo",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": {
+              "date": "2026-12-03",
+              "start": "14:00",
+              "end": "16:00",
+              "location": "Demo Campus"
+            },
+            "source": "moodle:demo",
+            "confidence": 0.95,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [],
+            "deadlines": [
+              {
+                "id": "hw-demo",
+                "date": "2026-12-02",
+                "time": "23:59",
+                "title": "HW"
+              }
+            ]
+          }
+        ],
+        "commitments": [],
+        "semester": {
+          "start": "2026-10-19",
+          "end": "2027-02-12"
+        }
+      },
+      "expected": {
+        "conflicts": [
+          {
+            "rule": "R5_DEADLINE_INVERSION",
+            "severity": "blocking",
+            "change_id": "chg-demo",
+            "date": "2026-12-03",
+            "affected": [
+              "hw-demo"
+            ],
+            "interval": [
+              840,
+              960
+            ]
+          }
+        ],
+        "needs_review": []
+      }
+    },
+    {
+      "case_id": "c07_sleep",
+      "input": {
+        "changes": [
+          {
+            "id": "chg-demo",
+            "course_key": "IMG0001",
+            "title": "Imaginary Algorithms",
+            "type": "reschedule",
+            "scope": "once",
+            "original": {
+              "date": "2026-12-01",
+              "start": "10:00",
+              "end": "12:00",
+              "location": "Demo Campus"
+            },
+            "new": {
+              "date": "2026-12-03",
+              "start": "05:00",
+              "end": "06:00",
+              "location": "Demo Campus"
+            },
+            "source": "moodle:demo",
+            "confidence": 0.95,
+            "confirmed_by": "tutor",
+            "anchor_tasks": [],
+            "deadlines": []
+          }
+        ],
+        "commitments": [],
+        "semester": {
+          "start": "2026-10-19",
+          "end": "2027-02-12"
+        }
+      },
+      "expected": {
+        "conflicts": [
+          {
+            "rule": "R8_HARD_CONSTRAINT",
+            "severity": "warning",
+            "change_id": "chg-demo",
+            "date": "2026-12-03",
+            "affected": [],
+            "interval": [
+              300,
+              360
+            ]
+          }
+        ],
+        "needs_review": []
+      }
+    }
+  ]
+}
