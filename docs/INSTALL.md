@@ -22,11 +22,11 @@
 
 ```powershell
 cd D:\TUM
-git clone https://github.com/jiangsykk13/tum-study-helper.git
-cd tum-study-helper
+git clone https://github.com/luneth8437-cmd/genai-planner.git
+cd genai-planner
 ```
 
-以后的命令都在 `D:\TUM\tum-study-helper` 里运行。项目想放在别处时，把学习根目录设成用户环境变量（设完重新打开 PowerShell）：
+以后的命令都在 `D:\TUM\genai-planner` 里运行。项目想放在别处时，把学习根目录设成用户环境变量（设完重新打开 PowerShell）：
 
 ```powershell
 [Environment]::SetEnvironmentVariable("TUM_STUDY_ROOT", "D:\TUM", "User")
@@ -133,6 +133,20 @@ codex mcp list
 
 排查问题时可以双击项目里的 `moodle-ui.bat`，它会开一个能看到输出的黑色窗口。日志在 `%LOCALAPPDATA%\TUM-Study-Helper\ui.log`。
 
+### 选课规划（可选，本地模式需要构建一次）
+
+网页界面顶部导航里有「选课规划」，挂在同一个地址的 `/planner/`。源码仓库不含构建产物，第一次使用前构建一次
+（只需 [Node.js](https://nodejs.org/) 20+，不用装到系统路径以外的地方）：
+
+```powershell
+cd master-program-planner
+npm ci
+npm run build
+```
+
+构建后刷新 `/planner/` 即可，服务不用重启。也可以只做静态部署：把 `master-program-planner\dist\` 整个目录上传到
+任意静态网站托管，公网版只有选课规划，不包含学习助手。发行包已经包含 `dist\`，使用发行包时不需要 Node。
+
 ## 7. 进阶功能（都可选）
 
 | 功能 | 说明 |
@@ -148,7 +162,8 @@ git pull
 uv pip install -r requirements.txt
 ```
 
-用快捷方式打开的网页界面会在代码更新后自动重启。
+用快捷方式打开的网页界面会在代码更新后自动重启。`master-program-planner\` 有更新时，再执行一次
+`cd master-program-planner; npm ci; npm run build`，刷新 `/planner/` 即可。
 
 ## 卸载
 

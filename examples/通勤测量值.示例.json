@@ -1,0 +1,8 @@
+{
+  "说明": "把在路线规划工具里分别查到的「步行」「骑车」分钟数按这个格式录入，运行 python -I conflict_engine.py commute-import --input 本文件.json。from/to 可以写 aliases 里的简称；新地点会自动加入 locations。source 只写文字说明，不要贴带密钥的链接。",
+  "entries": [
+    {"from": "HN · Campus", "to": "HN · Bildungscampus", "walk": 12, "bike": 5, "source": "步行/骑车路线规划实测 2026-12-01", "measured_at": "2026-12-01"},
+    {"from": "Bahnhof", "to": "Bildungscampus", "walk": 15, "bike": 7, "source": "TUM Campus Heilbronn 学生手册（官方）", "measured_at": "2026-12-01"},
+    {"from": "HN · Campus", "to": "Experimenta", "walk": 22, "bike": 9, "source": "步行/骑车路线规划实测 2026-12-01", "measured_at": "2026-12-01"}
+  ]
+}

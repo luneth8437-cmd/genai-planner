@@ -1,0 +1,39 @@
+{
+  "说明": "冲突检测用的「既有安排」基线。复制到 <学习根目录>/Planner/安排基线.json 后按自己的课表填写。字段说明见 docs/USAGE.md「冲突与变更」。",
+  "version": 1,
+  "timezone": "Europe/Berlin",
+  "semester": {"start": "2026-10-19", "end": "2027-02-12"},
+  "special_dates": {},
+  "commitments": [
+    {
+      "id": "c-inhn0004-lecture",
+      "type": "class",
+      "course_key": "INHN0004",
+      "title": "离散结构 讲授课（示例，改成自己的课）",
+      "weekday": 1,
+      "start": "10:00",
+      "end": "12:00",
+      "location": "HN · Campus",
+      "recurrence": "weekly",
+      "weeks": [],
+      "group": "Group B",
+      "anchor_for": [],
+      "deadline_at": null
+    },
+    {
+      "id": "c-inhn0004-exercise",
+      "type": "class",
+      "course_key": "INHN0004",
+      "title": "离散结构 习题课 Group B",
+      "weekday": 4,
+      "start": "16:00",
+      "end": "18:00",
+      "location": "HN · Bildungscampus",
+      "recurrence": "weekly",
+      "weeks": [],
+      "group": "Group B",
+      "anchor_for": [],
+      "deadline_at": null
+    }
+  ]
+}
