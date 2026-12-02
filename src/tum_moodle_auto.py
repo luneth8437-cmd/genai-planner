@@ -1,6 +1,6 @@
 """pymoodlekit with automatic TUM SSO login (no browser needed).
 
-The TUM ID and password live in Windows Credential Manager (via keyring), never in a file.
+The TUM ID and password live in the system credential store (via keyring), never in a file.
 The Moodle session only lives in memory; when it expires, the next request logs in again.
 
     python tum_moodle_auto.py setup   # store TUM ID + password (asked in the terminal)
@@ -67,6 +67,7 @@ IDP = "https%3A%2F%2Ftumidp.lrz.de%2Fidp%2Fshibboleth"
 SSO_START = (f"{MOODLE_URL}/Shibboleth.sso/Login?providerId={IDP}"
              f"&target={MOODLE_URL.replace(':', '%3A').replace('/', '%2F')}%2Fauth%2Fshibboleth%2Findex.php")
 KEYRING_SERVICE = "tum-moodle-sso"
+CREDENTIAL_STORE = "macOS Keychain" if sys.platform == "darwin" else "Windows Credential Manager"
 MAX_STEPS = 8
 COURSE_CACHE_TTL = 600
 MIN_SECRET_LENGTH = 8
@@ -255,27 +256,51 @@ def redact_secrets(value, secrets=()):
 
 class Credentials:
     @staticmethod
+    def _account_service(user: str) -> str:
+        return f"{KEYRING_SERVICE}:account:{user.casefold()}"
+
+    @staticmethod
+    def _account_secret(user: str, name: str) -> str | None:
+        service = Credentials._account_service(user)
+        saved = keyring.get_password(service, name)
+        if saved is not None:
+            return saved
+        # Older installs had one shared entry. Only its original account can use it
+        # once setup records the owner. Reading old credentials never writes to the keyring.
+        legacy_account = keyring.get_password(KEYRING_SERVICE, "legacy_account")
+        if legacy_account is None or legacy_account == service:
+            return keyring.get_password(KEYRING_SERVICE, name)
+        return None
+
+    @staticmethod
     def get() -> tuple[str, str, str | None]:
-        user = keyring.get_password(KEYRING_SERVICE, "username")
+        user = Credentials.tum_id()
         password = user and keyring.get_password(KEYRING_SERVICE, user)
         if not (user and password):
             raise NotLoggedIn("No TUM credentials stored. Run: python tum_moodle_auto.py setup")
-        return user, password, keyring.get_password(KEYRING_SERVICE, "totp_secret")
+        return user, password, Credentials._account_secret(user, "totp_secret")
 
     @staticmethod
     def setup():
         user = input("TUM ID (e.g. ab12cde): ").strip()
         password = getpass.getpass("TUM password (not shown): ")
-        totp = getpass.getpass("TOTP secret for 2FA (Enter to skip): ").strip()
-        keyring.set_password(KEYRING_SERVICE, "username", user)
+        if not user or not password:
+            sys.exit("A TUM ID and password are required.")
+        totp = getpass.getpass("TOTP secret for 2FA (Enter to keep this account's saved seed, if any): ").strip()
+        previous = Credentials.tum_id()
+        if keyring.get_password(KEYRING_SERVICE, "legacy_account") is None:
+            owner = Credentials._account_service(previous) if previous else "unassigned"
+            keyring.set_password(KEYRING_SERVICE, "legacy_account", owner)
         keyring.set_password(KEYRING_SERVICE, user, password)
         if totp:
-            keyring.set_password(KEYRING_SERVICE, "totp_secret", totp)
-        print(f"Stored in Windows Credential Manager under '{KEYRING_SERVICE}'.")
+            keyring.set_password(Credentials._account_service(user), "totp_secret", totp)
+        keyring.set_password(KEYRING_SERVICE, "username", user)
+        print(f"Stored in {CREDENTIAL_STORE} under '{KEYRING_SERVICE}'. Restart any running helper.")
 
     @staticmethod
     def tumonline_token() -> str | None:
-        return keyring.get_password(KEYRING_SERVICE, "tumonline_token")
+        user = Credentials.tum_id()
+        return Credentials._account_secret(user, "tumonline_token") if user else None
 
     @staticmethod
     def tum_id() -> str | None:
@@ -299,7 +324,7 @@ class Credentials:
             sys.exit("No key entered; nothing stored.")
         keyring.set_password(KEYRING_SERVICE, "openai_tunnel_id", tunnel_id)
         keyring.set_password(KEYRING_SERVICE, "openai_tunnel_key", key)
-        print(f"Stored in Windows Credential Manager under '{KEYRING_SERVICE}'.")
+        print(f"Stored in {CREDENTIAL_STORE} under '{KEYRING_SERVICE}'.")
 
 
 class TumSso:
@@ -657,8 +682,6 @@ class TumMoodle(Moodle):
             raise MoodleError("保存路径含会话信息，已拒绝写入。")
         if target.exists() or target.is_symlink():
             raise MoodleError("目标文件已存在，未覆盖；请使用其他文件名。")
-        if os.name != "nt":
-            raise MoodleError("实际文件下载目前只支持 Windows。")
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(target.name + "." + uuid4().hex[:8] + ".part")
         with self.get(url, stream=True) as response:
@@ -671,9 +694,8 @@ class TumMoodle(Moodle):
                     handle.write(chunk)
                 handle.flush()
                 os.fsync(handle.fileno())
-        # Windows rename refuses an existing destination, including one created
-        # during the download. Failed .part files remain available for inspection.
-        os.rename(temporary, target)
+        # Refuse a destination created during the download and retain the .part on failure.
+        moodle_sync.rename_no_replace(temporary, target)
         return target
 
     def download(self, target: Activity | File | str, dest: str | Path = ".") -> list[Path]:
@@ -908,7 +930,7 @@ class TumMcpServer(McpServer):
 
         @tool
         def sync_course(course: str, dest_dir: str, dry_run: bool = True):
-            """Preview or download available course resource/folder files on Windows.
+            """Preview or download available course resource/folder files.
 
             course: id, shortname or part of its name. DEFAULT dry_run=true only
             previews; explicitly pass dry_run=false to download and record local
@@ -918,7 +940,7 @@ class TumMcpServer(McpServer):
             Moodle and Artemis files may share one dest_dir (the course's Official
             folder); each course keeps its own .moodle-sync-<id>.json.
             Mirrors the course: after an update the old version, and a file removed
-            online, go to the Windows Recycle Bin (never deleted for good). A local
+            online, go to the system trash (never deleted for good). A local
             file the user changed is kept: as "<name> (批注)" when the online file
             changed too. Compare URL, Etag and Last-Modified. Return new/updated/
             unchanged/removed_online/failed/local_modified/trashed/kept_local/renamed as {count,files}
@@ -1015,7 +1037,7 @@ class TumMcpServer(McpServer):
 
         @tool
         def artemis_sync(course: str, dest_dir: str, dry_run: bool = True):
-            """Preview or download all attachments of an Artemis course on Windows.
+            """Preview or download all attachments of an Artemis course.
 
             Same rules as sync_course: DEFAULT dry_run=true only previews; pass
             dry_run=false to download. Layout by kind, like the Archive folders:
@@ -1142,7 +1164,7 @@ TUMONLINE_ACTIVATE = (
 
 
 def setup_tumonline(new: bool = False) -> int:
-    """Request a TUMonline token once; the token goes straight into Credential Manager."""
+    """Request a TUMonline token once; the token goes straight into the system credential store."""
     client = make_tumonline_client()
     if Credentials.tumonline_token() and not new:
         try:
@@ -1162,8 +1184,8 @@ def setup_tumonline(new: bool = False) -> int:
     except tumonline.TumOnlineError as exc:
         print(str(exc))
         return 1
-    keyring.set_password(KEYRING_SERVICE, "tumonline_token", token)
-    print("已向 TUMonline 申请令牌，保存在 Windows 凭据管理器（不显示、不写文件）。\n"
+    keyring.set_password(Credentials._account_service(user), "tumonline_token", token)
+    print(f"已向 TUMonline 申请令牌，保存在 {CREDENTIAL_STORE}（不显示、不写文件）。\n"
           + TUMONLINE_ACTIVATE + "\n激活后运行 test-tumonline。")
     return 0
 
@@ -1231,6 +1253,8 @@ def main():
         server._moodle = make_client()
         moodle_web.main(sys.argv[2:], server.tool_functions())
     elif command == "install-shortcut":
+        if sys.platform == "darwin":
+            sys.exit("在 Mac 上双击 moodle-ui.command，即可启动学习小助理。")
         import app_window
         sys.stdout.reconfigure(encoding="utf-8")
         options = set(sys.argv[2:])

@@ -1,0 +1,64 @@
+name: Mac and Windows compatibility
+
+on:
+  push:
+    branches: [main, mac]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            echo "PLANNER_PYTHON=.venv/Scripts/python.exe" >> "$GITHUB_ENV"
+            .venv/Scripts/python.exe -m pip install -r requirements.txt pypdf
+          else
+            echo "PLANNER_PYTHON=.venv/bin/python" >> "$GITHUB_ENV"
+            .venv/bin/python -m pip install -r requirements.txt pypdf
+          fi
+      - name: Run interface tests and build semester planner
+        run: |
+          for test_file in tests/test_*.cjs; do
+            node "$test_file"
+          done
+          cd master-program-planner
+          npm ci
+          npm run lint
+          npm run build
+      - name: Build release ZIP from the checked-out commit
+        run: '"$PLANNER_PYTHON" -I -B extras/package_release.py --output "$RUNNER_TEMP/genai-planner.zip"'
+      - name: Check native Keychain, Trash and Mac launcher
+        if: runner.os == 'macOS'
+        run: '"$PLANNER_PYTHON" -I -B tests/macos_smoke.py'
+      - name: Run offline Python tests
+        run: |
+          # Use the runner's temp directory, avoiding Windows short-path aliases.
+          export TMPDIR="$RUNNER_TEMP"
+          status=0
+          for test_file in tests/test_*.py; do
+            "$PLANNER_PYTHON" -I -B "$test_file" || status=1
+          done
+          "$PLANNER_PYTHON" -I -B tests/mcp_smoke.py || status=1
+          exit "$status"

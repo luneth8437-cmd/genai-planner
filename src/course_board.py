@@ -250,13 +250,14 @@ def _artemis_ticks(root, warnings) -> dict:
 
 def _file_view(item, now) -> dict:
     path = item["path"]
+    local_path = Path(path)
     first = _parse(item.get("first_seen"))
-    return {"name": PureWindowsPath(path).name, "path": path, "folder": str(PureWindowsPath(path).parent),
+    return {"name": PureWindowsPath(path).name, "path": path, "folder": str(local_path.parent),
             "material": item.get("id"), "status": item.get("status"),
             "pages": item.get("page_count") if isinstance(item.get("page_count"), int) else None,
             "first_seen": item.get("first_seen"), "updated_at": item.get("updated_at"),
             "new": bool(first and now - first <= timedelta(days=NEW_DAYS)),
-            "missing": not Path(path).is_file()}
+            "missing": not local_path.is_file()}
 
 
 def _mark_state(item, marks):

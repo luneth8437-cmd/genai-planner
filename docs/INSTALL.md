@@ -1,4 +1,6 @@
-# 手动安装
+# Windows 手动安装
+
+Mac 请看 [macOS 安装与启动](INSTALL_MAC.md)。
 
 想让 AI 代劳，看 [AI_INSTALL.md](AI_INSTALL.md)。下面所有命令都在 **PowerShell** 里运行（开始菜单搜索 “PowerShell”）。
 
@@ -40,7 +42,7 @@ uv pip install -r requirements.txt
 .\.venv\Scripts\python.exe -I -B tests\mcp_smoke.py
 ```
 
-最后一行不联网，只检查程序能否启动：结尾两行是 `OK: 17 tools` 和 `OK: 12 tools` 就对了。
+最后一行不联网，只检查程序能否启动：结尾两行是 `OK: 20 tools` 和 `OK: 15 tools` 就对了。
 
 ## 3. 存入 TUM 账号
 
@@ -52,7 +54,8 @@ uv pip install -r requirements.txt
 不写进任何文件。
 
 最后一个问题是 TOTP 种子（两步验证）：没开两步验证就直接回车。开了的话，需要验证器最初设置时显示的 base32 密钥
-（不是每 30 秒变一次的六位数）；手上没有就先留空，如果登录时被要求验证，小助理会停下来说明。
+（不是每 30 秒变一次的六位数）。留空会沿用当前账号已保存的种子。切换账号前请先退出运行中的小助理，再运行 `setup`。
+每个账号使用自己的 TOTP 种子和 TUMonline 令牌。
 
 检查登录（会真的登录一次）：
 
@@ -136,7 +139,7 @@ codex mcp list
 ### 选课规划（可选，本地模式需要构建一次）
 
 网页界面顶部导航里有「选课规划」，挂在同一个地址的 `/planner/`。源码仓库不含构建产物，第一次使用前构建一次
-（只需 [Node.js](https://nodejs.org/) 20+，不用装到系统路径以外的地方）：
+（只需 [Node.js](https://nodejs.org/) 20.19+（20.x）或 22.12+，不用装到系统路径以外的地方）：
 
 ```powershell
 cd master-program-planner

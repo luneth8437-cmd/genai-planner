@@ -4,6 +4,7 @@
 本机 Planner 下「检索资料」文件夹的 PDF、UTF-8 TXT 和 Markdown。支持文字 PDF 的页码。
 临时无法读取、加密、超出 64 MiB 或需要 OCR 的文件，会在刷新结果说明原因。
 每次同步、移动或删除课件后，再更新索引。更新只重建变动的版本并清理已移除的条目。
+用关键词模式更新时，内容未变化的资料会保留已有的语义索引。新资料或有改动的资料可在语义或混合模式下更新向量。
 
 搜索结果列出原文片段、文件名、课程和 PDF 页码。关键词模式使用本机 SQLite FTS5。
 练习结束后的「查找复习资料」会用对应课程和知识点打开检索。
@@ -15,6 +16,12 @@ Windows 下可在项目根目录运行以下命令。
 
 ```powershell
 uv pip install --python .venv\Scripts\python.exe pypdf numpy onnxruntime tokenizers
+```
+
+在 macOS 上，从项目目录运行以下命令。
+
+```bash
+uv pip install --python .venv/bin/python pypdf numpy onnxruntime tokenizers
 ```
 
 本地模型测试使用 [Xenova/multilingual-e5-small](https://huggingface.co/Xenova/multilingual-e5-small/tree/main)。

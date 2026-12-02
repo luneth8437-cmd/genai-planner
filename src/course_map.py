@@ -50,7 +50,7 @@ def _first_int(text: str) -> int | None:
 
 def _relative(text: str) -> str:
     """A backticked relative folder such as `Official\\Moodle Lecture\\` without slashes at the ends."""
-    return text.strip().strip("`").strip("\\/").strip()
+    return text.strip().strip("`").strip("\\/").strip().replace("\\", "/")
 
 
 def parse_course_map(text: str, root: str | Path) -> list[CourseEntry]:

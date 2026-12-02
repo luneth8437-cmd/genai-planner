@@ -158,13 +158,22 @@ class LocalOnly:
         await self.app(scope, receive, send_with_headers)
 
 
+def _open_finder(path: str):
+    # Finder reveal cannot launch an application bundle disguised as a directory.
+    try:
+        subprocess.run(["/usr/bin/open", "-R", path], check=True, timeout=10,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.SubprocessError):
+        raise BadRequest("无法在访达中打开这个文件夹。") from None
+
+
 class Api:
     def __init__(self, tools: dict, map_path: Path, opener=None, planner_dir: Path = planner.DEFAULT_DIR):
         self.tools = tools
         self.planner_dir = Path(planner_dir)
         self.map_path = Path(map_path)
         self.root = self.map_path.parent
-        self.opener = opener or getattr(os, "startfile", None)
+        self.opener = opener or (_open_finder if sys.platform == "darwin" else getattr(os, "startfile", None))
         # One requests session per client and long syncs: never run tools concurrently.
         self.lock = threading.Lock()
 
@@ -215,7 +224,7 @@ class Api:
     def folder(data: dict, key: str = "dest_dir") -> str:
         value = Api.text(data, key)
         if not Path(value).is_absolute():
-            raise BadRequest("目标文件夹必须是完整路径，例如 D:\\TUM\\_Inbox。")
+            raise BadRequest("目标文件夹必须使用绝对路径。")
         return value
 
     @staticmethod
@@ -646,7 +655,7 @@ class Api:
 
     async def open_folder(self, request: Request):
         if request.scope.get("tailnet"):
-            raise BadRequest("文件夹只能在 Windows 电脑上打开（从 Mac 打开会弹在 Windows 屏幕上）。")
+            raise BadRequest("文件夹只能在运行学习小助理的电脑上打开。")
         path = Path(self.text(await self.body(request), "path"))
         try:
             resolved = path.resolve(strict=True)
@@ -785,9 +794,10 @@ async def version(web_dir: Path) -> dict:
     return {"boot": BOOT_ID, "web": await run_in_threadpool(fingerprint, web_dir, "*")}
 
 
-async def ping(request: Request) -> dict:
+async def ping(request: Request) -> JSONResponse:
     """Credential-free mode probe: tells the planner page whether a local server is here."""
-    return {"ok": True}
+    headers = None if request.scope.get("tailnet") else {"X-Planner-Default-Origin": PREFERRED_ORIGIN}
+    return JSONResponse({"ok": True}, headers=headers)
 
 
 async def planner_redirect(request: Request) -> RedirectResponse:
@@ -811,7 +821,7 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
     api = Api(tools, map_path, opener, planner_dir)
     presence = Presence()
     routes = [
-        Route("/api/ping", _endpoint(ping)),
+        Route("/api/ping", ping),
         Route("/api/alive", AliveApp(presence)),
         Route("/api/version", _endpoint(lambda request: version(web_dir))),
         Route("/api/board", _endpoint(api.board)),
@@ -872,7 +882,8 @@ def create_app(tools: dict, *, token: str, port: int, map_path: Path = course_ma
     return LocalOnly(app, port, token, tailnet)
 
 
-PREFERRED_PORT = 47823  # a stable address keeps the browser's notification permission between starts
+PREFERRED_PORT = 47823  # a stable address keeps browser storage and notification permissions
+PREFERRED_ORIGIN = f"http://127.0.0.1:{PREFERRED_PORT}"
 
 
 def free_port() -> int:
@@ -944,6 +955,8 @@ def main(argv, tools: dict):
                         help="也接受经 `tailscale serve` 从自己的 Tailscale 账号来的访问（如 Mac）")
     args = parser.parse_args(argv)
     if args.app:
+        if sys.platform == "darwin":
+            parser.error("Mac 上请双击 moodle-ui.command，或在终端运行 ui。")
         return run_app(args, tools)
 
     sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
@@ -963,6 +976,9 @@ def main(argv, tools: dict):
             time.sleep(0.1)
         print("TUM Moodle 小助理已启动（只有这台电脑能访问）。")
         print(f"如果浏览器没有自动打开，请复制这个地址：\n  {url}")
+        if port != PREFERRED_PORT:
+            print(f"本次使用端口 {port}。选课记录按网址保存，请用原来的浏览器和网址查看已有计划。"
+                  f"默认地址为 {PREFERRED_ORIGIN}。")
         if tailnet:
             print(f"同一 Tailscale 账号的其他设备（如 Mac）：http://{max(tailnet.hosts, key=len)}/"
                   + ("" if port == PREFERRED_PORT else f"（但这次端口是 {port}，tailscale serve 指向 {PREFERRED_PORT}，连不上）"))
@@ -1005,6 +1021,8 @@ def run_app(args, tools: dict):
         else:
             port = args.port or pick_port()
             token = secrets.token_urlsafe(32)
+        if port != PREFERRED_PORT:
+            _note(f"port {port} differs from {PREFERRED_PORT}: the planner uses separate browser storage")
         url = f"http://127.0.0.1:{port}/#t={token}"
         tailnet = tailnet_identity() if args.tailscale else None
         if args.tailscale:

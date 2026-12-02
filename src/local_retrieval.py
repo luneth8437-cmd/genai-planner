@@ -133,7 +133,9 @@ def rebuild(root, study_root, semantic=False):
                         version = hashlib.sha256(raw).hexdigest()
                         if expected is not None and version != expected:
                             raise RetrievalError("文件版本已变，需先更新材料索引。")
-                        if previous.get(ident) == (version, model):
+                        old = previous.get(ident)
+                        # Keyword refreshes can reuse unchanged passages and any existing vectors.
+                        if old is not None and old[0] == version and (not semantic or old[1] == model):
                             kept += 1
                             seen.add(ident)
                             continue

@@ -1,5 +1,7 @@
 # 让 Claude Code / Codex 安装配置
 
+Mac 上请按 [macOS 安装与启动](INSTALL_MAC.md)操作。下面是 Windows 流程。
+
 ## 给使用者：怎么开始
 
 1. 装好 [Git](https://git-scm.com/download/win)、[uv](https://docs.astral.sh/uv/getting-started/installation/)，以及
@@ -42,7 +44,7 @@ AI 会一步步做，并在需要你决定时提问。**它会请你在另一个
 
 ### 1. 检查环境
 
-- 确认是 Windows 10/11（`[Environment]::OSVersion`）。不是 Windows 就告诉使用者暂不支持，结束。
+- 确认是 Windows 10/11（`[Environment]::OSVersion`）。macOS 改用 [安装与启动](INSTALL_MAC.md)中的命令，凭据步骤仍由使用者在本机完成。
 - 确认当前目录是项目根目录（有 `tum_moodle_auto.py`、`requirements.txt`）。
 - `git --version`、`uv --version`。缺 uv 时问使用者是否用 `winget install --id astral-sh.uv -e` 安装（装完可能要重开终端，
   或用 `$env:Path` 里新加的路径）。
@@ -58,7 +60,7 @@ uv pip install -r requirements.txt
 .\.venv\Scripts\python.exe -I -B tests\mcp_smoke.py
 ```
 
-最后输出应以 `OK: 17 tools`、`OK: 12 tools` 结尾。可以再跑一遍离线测试（不联网、不读凭据，约一分钟）：
+最后输出应以 `OK: 20 tools`、`OK: 15 tools` 结尾。可以再跑一遍离线测试（不联网、不读凭据，约一分钟）：
 
 ```powershell
 Get-ChildItem tests\test_*.py | ForEach-Object { .\.venv\Scripts\python.exe -I -B $_.FullName }
@@ -129,7 +131,7 @@ base32 密钥，不是六位验证码。等他们说“好了”再继续。
 
 - 是否要桌面快捷方式（推荐）；
 - 是否要「常驻后台」（登录 Windows 时自动启动、关掉页面也不退出）→ 加 `--resident`；
-- 是否要在别的设备上经 Tailscale 打开（需要已装 Tailscale）→ 加 `--tailscale`，并按 `docs/USAGE.md`「在 Mac 上用」设置 `tailscale serve`。
+- 是否要在别的设备上经 Tailscale 打开（需要已装 Tailscale）→ 加 `--tailscale`，并按 `docs/USAGE.md`「从另一台设备远程访问」设置 `tailscale serve`。
 
 ```powershell
 .\.venv\Scripts\python.exe -I .\tum_moodle_auto.py install-shortcut   # 可加 --resident --tailscale

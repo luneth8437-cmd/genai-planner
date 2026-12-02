@@ -944,5 +944,59 @@ class FinalFeatureTests(OfflineTestCase):
         self.assertIn("never delete", sync)
 
 
+class CredentialAccountTests(unittest.TestCase):
+    def setUp(self):
+        self.shared = app.KEYRING_SERVICE
+        self.entries = {}
+        self.write = self.enterContext(patch.object(app.keyring, "set_password", side_effect=self.save))
+        self.enterContext(patch.object(app.keyring, "get_password",
+                                       side_effect=lambda service, name: self.entries.get((service, name))))
+        self.enterContext(patch("builtins.print"))
+
+    def save(self, service, name, value):
+        self.entries[service, name] = value
+
+    def setup_as(self, name, seed=""):
+        with patch("builtins.input", return_value=name), patch.object(
+                app.getpass, "getpass", side_effect=["fictional-password", seed]):
+            app.Credentials.setup()
+
+    def test_existing_credentials_keep_working_and_are_isolated_after_switch(self):
+        self.entries.update({
+            (self.shared, "username"): "ab12cde",
+            (self.shared, "ab12cde"): "fictional-old-password",
+            (self.shared, "totp_secret"): "fictional-old-seed",
+            (self.shared, "tumonline_token"): "fictional-old-token",
+        })
+        self.assertEqual(app.Credentials.get()[2], "fictional-old-seed")
+        self.assertEqual(app.Credentials.tumonline_token(), "fictional-old-token")
+        self.write.assert_not_called()
+
+        self.setup_as("fg34hij")
+        self.assertEqual(app.Credentials.get(), ("fg34hij", "fictional-password", None))
+        self.assertIsNone(app.Credentials.tumonline_token())
+
+        self.setup_as("ab12cde")
+        self.assertEqual(app.Credentials.get()[2], "fictional-old-seed")
+        self.assertEqual(app.Credentials.tumonline_token(), "fictional-old-token")
+
+    def test_new_totp_and_tumonline_token_follow_the_configured_account(self):
+        self.setup_as("fg34hij", "fictional-new-seed")
+        client = Mock()
+        client.request_token.return_value = "fictional-new-token"
+        with patch.object(app, "make_tumonline_client", return_value=client):
+            self.assertEqual(app.setup_tumonline(), 0)
+        client.request_token.assert_called_once_with("fg34hij")
+        self.assertEqual(app.Credentials.tumonline_token(), "fictional-new-token")
+
+        self.setup_as("ab12cde")
+        self.assertIsNone(app.Credentials.tumonline_token())
+        self.assertIsNone(app.Credentials.get()[2])
+
+        self.setup_as("fg34hij")
+        self.assertEqual(app.Credentials.get()[2], "fictional-new-seed")
+        self.assertEqual(app.Credentials.tumonline_token(), "fictional-new-token")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
