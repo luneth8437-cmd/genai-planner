@@ -191,7 +191,7 @@ class TestLocalState(unittest.TestCase):
         before = self.snapshot()
         result = ce.report(self.root)
         self.assertTrue(result["setup_required"])
-        self.assertIn("安排基线", result["hint"])
+        self.assertIn("baseline timetable", result["hint"])
         self.assertEqual(before, self.snapshot())
 
     def test_ingest_merges_by_id(self):
@@ -277,8 +277,8 @@ class TestCommuteRules(unittest.TestCase):
         self.assertEqual((hit["commute"]["walk_needed"], hit["commute"]["bike_needed"]), (21, 11))
         self.assertFalse(hit["commute"]["estimated"])
         self.assertEqual(hit["suggestions"][0]["action"], "switch_to_bike")
-        self.assertIn("步行 21", hit["explanation"])
-        self.assertIn("骑车 11", hit["explanation"])
+        self.assertIn("Walk 21 min", hit["explanation"])
+        self.assertIn("Bike 11 min", hit["explanation"])
 
     def test_both_modes_fail_is_blocking(self):
         hit = self.r2("2026-12-11")[0]
@@ -309,7 +309,7 @@ class TestCommuteRules(unittest.TestCase):
         hits = [c for c in r["conflicts"] if c["rule"] == "R2_COMMUTE"]
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["commute"]["gap_minutes"], 0)
-        self.assertIn("结束后仅 0 分钟", hits[0]["explanation"])
+        self.assertIn("Only 0 min after", hits[0]["explanation"])
 
     def test_overlap_is_not_double_counted_as_commute(self):
         self.assertEqual(len([c for c in self.r["conflicts"] if c["rule"] == "R1_TIME_OVERLAP"]), 1)
@@ -327,7 +327,7 @@ class TestCommuteRules(unittest.TestCase):
         hits = [c for c in legacy["conflicts"] if c["rule"] == "R2_COMMUTE"]
         self.assertTrue(hits)
         self.assertTrue(all(c["severity"] == "warning" for c in hits))
-        self.assertIn("小于 20 分钟通勤缓冲", hits[0]["explanation"])
+        self.assertIn("below the 20 min travel buffer", hits[0]["explanation"])
         self.assertTrue(hits[0]["commute"]["estimated"])
 
     def test_demo_fixture_end_to_end(self):

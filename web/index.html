@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TUM 学习小助理</title>
+  <title>TUM Study Helper</title>
   <link rel="icon" href="icon.png">
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
@@ -12,42 +12,42 @@
   <div class="layout">
     <header class="masthead">
       <div class="masthead-inner">
-        <div class="brand" title="TUM 学习小助理">
+        <div class="brand" title="TUM Study Helper">
           <span class="tum-flag" aria-hidden="true"><svg class="tum-logo" viewBox="0 0 73 38"><path d="M28 0v31h8V0h37v38h-7V7h-8v31h-7V7h-8v31H21V7h-7v31H7V7H0V0h28z"/></svg></span>
-          <span class="brand-name">学习小助理</span>
+          <span class="brand-name">Study Helper</span>
         </div>
 
-        <nav class="sidebar topnav" aria-label="主导航">
+        <nav class="sidebar topnav" aria-label="Main navigation">
           <div class="nav-cluster">
-            <a href="#/" data-nav="board"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.8 6.4 1.4 1.4 2.6-2.8"/><path d="m3.8 11.9 1.4 1.4 2.6-2.8"/><circle cx="5.6" cy="17.5" r="1.3"/></svg></span><span class="lbl">课程清单</span></a>
-            <a href="#/date-review" data-nav="date-review"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4m8-4v4m-7 8 2 2 4-4"/></svg></span><span class="lbl">归一化确认</span></a>
-            <a href="#/focus" data-nav="focus"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M18.6 6.4 20 5"/></svg></span><span class="lbl">番茄钟</span></a>
-            <a href="#/stats" data-nav="stats"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1.2"/><rect x="10.5" y="6" width="3" height="11" rx="1.2"/><rect x="15.5" y="13" width="3" height="4" rx="1.2"/></svg></span><span class="lbl">专注统计</span></a>
-            <a href="#/history" data-nav="plan"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="lbl">历史计划</span></a>
-            <a href="#/smart-plan" data-nav="smart-plan"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m12 13.2.9 1.8 2 .3-1.4 1.4.3 2-1.8-1-1.8 1 .3-2-1.4-1.4 2-.3z"/></svg></span><span class="lbl">智能排程</span></a>
+            <a href="#/" data-nav="board"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.8 6.4 1.4 1.4 2.6-2.8"/><path d="m3.8 11.9 1.4 1.4 2.6-2.8"/><circle cx="5.6" cy="17.5" r="1.3"/></svg></span><span class="lbl">Board</span></a>
+            <a href="#/date-review" data-nav="date-review"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4m8-4v4m-7 8 2 2 4-4"/></svg></span><span class="lbl">Date Review</span></a>
+            <a href="#/focus" data-nav="focus"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M9.5 2.5h5M18.6 6.4 20 5"/></svg></span><span class="lbl">Focus</span></a>
+            <a href="#/stats" data-nav="stats"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5.5" y="11" width="3" height="6" rx="1.2"/><rect x="10.5" y="6" width="3" height="11" rx="1.2"/><rect x="15.5" y="13" width="3" height="4" rx="1.2"/></svg></span><span class="lbl">Stats</span></a>
+            <a href="#/history" data-nav="plan"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span><span class="lbl">Plan History</span></a>
+            <a href="#/smart-plan" data-nav="smart-plan"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="m12 13.2.9 1.8 2 .3-1.4 1.4.3 2-1.8-1-1.8 1 .3-2-1.4-1.4 2-.3z"/></svg></span><span class="lbl">Smart Plan</span></a>
           </div>
           <span class="nav-sep" aria-hidden="true"></span>
           <div class="nav-cluster">
-            <a href="#/courses" data-nav="courses"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 18.5V5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2 2 2 0 0 0 2 2h12"/><path d="M9 7.5h6"/></svg></span><span class="lbl">课程</span></a>
+            <a href="#/courses" data-nav="courses"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 18.5V5a2 2 0 0 1 2-2h12v15H7a2 2 0 0 0-2 2 2 2 0 0 0 2 2h12"/><path d="M9 7.5h6"/></svg></span><span class="lbl">Courses</span></a>
             <a href="#/tumonline" data-nav="tumonline"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 9l9-5 9 5-9 5-9-5Zm3 3v5l6 3 6-3v-5"/></svg></span><span class="lbl">TUMonline</span></a>
-            <a href="#/artemis" data-nav="artemis"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/></svg></span><span class="lbl">Artemis 练习</span></a>
-            <a href="#/grades" data-nav="grades"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/><path d="M8.6 13.4 7.2 21l4.8-2.6 4.8 2.6-1.4-7.6"/></svg></span><span class="lbl">成绩</span></a>
-            <a href="#/retrieval" data-nav="retrieval"><span class="lbl">资料检索</span></a>
-            <a href="#/conflicts" data-nav="conflicts"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4z"/><path d="M12 10.2v4.6"/><circle cx="12" cy="17.2" r="1"/></svg></span><span class="lbl">冲突与变更</span></a>
-            <a href="#/sync" data-nav="sync"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.5 10.5A7.8 7.8 0 0 0 5.3 7.6"/><path d="M4.5 4v4h4"/><path d="M4.5 13.5a7.8 7.8 0 0 0 14.2 2.9"/><path d="M19.5 20v-4h-4"/></svg></span><span class="lbl">同步中心</span></a>
-            <a href="/planner/"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="7" height="15" rx="2"/><rect x="12.5" y="4.5" width="8" height="9" rx="2"/><rect x="12.5" y="15.5" width="8" height="4" rx="2"/></svg></span><span class="lbl">选课规划</span></a>
+            <a href="#/artemis" data-nav="artemis"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/></svg></span><span class="lbl">Artemis</span></a>
+            <a href="#/grades" data-nav="grades"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="5.5"/><path d="M8.6 13.4 7.2 21l4.8-2.6 4.8 2.6-1.4-7.6"/></svg></span><span class="lbl">Grades</span></a>
+            <a href="#/retrieval" data-nav="retrieval"><span class="lbl">Search</span></a>
+            <a href="#/conflicts" data-nav="conflicts"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4 2.8 20h18.4z"/><path d="M12 10.2v4.6"/><circle cx="12" cy="17.2" r="1"/></svg></span><span class="lbl">Conflicts</span></a>
+            <a href="#/sync" data-nav="sync"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.5 10.5A7.8 7.8 0 0 0 5.3 7.6"/><path d="M4.5 4v4h4"/><path d="M4.5 13.5a7.8 7.8 0 0 0 14.2 2.9"/><path d="M19.5 20v-4h-4"/></svg></span><span class="lbl">Sync</span></a>
+            <a href="/planner/"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="7" height="15" rx="2"/><rect x="12.5" y="4.5" width="8" height="9" rx="2"/><rect x="12.5" y="15.5" width="8" height="4" rx="2"/></svg></span><span class="lbl">Semester Planner</span></a>
           </div>
         </nav>
 
         <div class="masthead-side">
-          <a id="nav-timer" class="nav-timer" href="#/focus" title="正在计时，点击打开番茄钟" hidden></a>
-          <p class="greet"><span id="greet">你好</span> <span id="today-date" class="today-date"></span></p>
-          <button type="button" id="theme-toggle" class="btn ghost tiny theme-toggle" aria-label="切换深色模式" aria-pressed="false">
+          <a id="nav-timer" class="nav-timer" href="#/focus" title="Open the running focus timer" hidden></a>
+          <p class="greet"><span id="greet">Hello</span> <span id="today-date" class="today-date"></span></p>
+          <button type="button" id="theme-toggle" class="btn ghost tiny theme-toggle" aria-label="Switch to dark mode" aria-pressed="false">
             <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z"/></svg>
             <svg class="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg>
-            <span id="theme-toggle-text">深色</span>
+            <span id="theme-toggle-text">Dark</span>
           </button>
-          <span class="local-note" title="只在这台电脑上运行；关掉启动窗口即退出">本机运行</span>
+          <span class="local-note" title="Runs on this computer. Close the launch window to quit.">Local</span>
         </div>
       </div>
     </header>
@@ -58,10 +58,10 @@
     </div>
   </div>
 
-  <aside id="reader" class="reader" hidden aria-label="阅读面板">
+  <aside id="reader" class="reader" hidden aria-label="Reading pane">
     <div class="reader-head">
       <h2 id="reader-title"></h2>
-      <button type="button" id="reader-close" class="btn ghost icon-btn" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <button type="button" id="reader-close" class="btn ghost icon-btn" aria-label="Close reader"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>
     <div id="reader-body" class="reader-body"></div>
   </aside>
@@ -71,8 +71,8 @@
       <h2 id="dialog-title"></h2>
       <div id="dialog-body"></div>
       <div class="dialog-actions">
-        <button value="cancel" class="btn ghost">取消</button>
-        <button value="ok" id="dialog-ok" class="btn primary">确定</button>
+        <button value="cancel" class="btn ghost">Cancel</button>
+        <button value="ok" id="dialog-ok" class="btn primary">Confirm</button>
       </div>
     </form>
   </dialog>

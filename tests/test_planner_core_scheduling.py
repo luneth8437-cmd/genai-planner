@@ -129,7 +129,7 @@ class HeuristicSchedulingTests(PlanInvariants):
         plan = solve(tasks, self.commitments, self.config, week_start=WEEK, engine="heuristic")
         facts = plan.explanations["t1"]
         self.assertEqual(facts[0]["kind"], "summary")
-        self.assertIn("排在", facts[0]["text"])
+        self.assertIn("Scheduled for", facts[0]["text"])
         self.assertTrue(any(fact["kind"] == "deadline" for fact in facts))
 
     def test_deterministic_output(self):

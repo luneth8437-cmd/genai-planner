@@ -69,20 +69,20 @@ class ConflictError(planner.PlanError):
 
 # ---------------------------------------------------------------- 基础工具
 
-def _minutes(value, what="时间"):
+def _minutes(value, what="Time"):
     if not isinstance(value, str) or not _TIME.fullmatch(value):
-        raise ConflictError(f"{what}需要 HH:MM，收到 {value!r}。")
+        raise ConflictError(f"{what} must use HH:MM, got {value!r}.")
     h, m = value.split(":")
     return int(h) * 60 + int(m)
 
 
-def _day(value, what="日期"):
+def _day(value, what="Date"):
     if not isinstance(value, str) or not _DATE.fullmatch(value):
-        raise ConflictError(f"{what}需要 YYYY-MM-DD，收到 {value!r}。")
+        raise ConflictError(f"{what} must use YYYY-MM-DD, got {value!r}.")
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
-        raise ConflictError(f"{what}不是真实日期：{value!r}。") from exc
+        raise ConflictError(f"{what} is not a valid date ({value!r}).") from exc
 
 
 def _digest(parts):
@@ -90,10 +90,10 @@ def _digest(parts):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
 
 
-def _interval(slot, what="时段"):
-    start, end = _minutes(slot.get("start"), f"{what}开始"), _minutes(slot.get("end"), f"{what}结束")
+def _interval(slot, what="Time slot"):
+    start, end = _minutes(slot.get("start"), f"{what} start"), _minutes(slot.get("end"), f"{what} end")
     if end <= start:
-        raise ConflictError(f"{what}结束必须晚于开始。")
+        raise ConflictError(f"{what} must end after it starts.")
     return start, end
 
 
@@ -123,14 +123,14 @@ def _url(value, source):
     if value is None:
         return None
     if not isinstance(value, str) or len(value) > 500:
-        raise ConflictError("来源链接无效。")
+        raise ConflictError("Invalid source link.")
     from urllib.parse import urlsplit, parse_qsl
     p = urlsplit(value)
     if (p.scheme != "https" or p.hostname not in HOSTS or p.port not in (None, 443)
             or p.username or p.password
             or re.search(r"token|sesskey|secret|password|cookie", value, re.I)
             or any(re.search(r"token|sesskey|secret", k, re.I) for k, _ in parse_qsl(p.query))):
-        raise ConflictError("来源链接不符合站点限制。")
+        raise ConflictError("The source link is outside the permitted sites.")
     return value
 
 
@@ -138,30 +138,30 @@ def _url(value, source):
 
 def normalize_change(raw):
     if not isinstance(raw, dict):
-        raise ConflictError("变更必须是对象。")
+        raise ConflictError("A timetable change must be an object.")
     _safe(raw)
     required = ("id", "course_key", "type", "scope", "original", "source")
     if any(not raw.get(k) for k in required):
-        raise ConflictError(f"变更缺少字段：{[k for k in required if not raw.get(k)]}。")
+        raise ConflictError(f"Missing change fields {[k for k in required if not raw.get(k)]}.")
     if raw["type"] not in ("reschedule", "cancel", "relocate", "mode_change"):
-        raise ConflictError(f"未知变更类型 {raw['type']!r}。")
+        raise ConflictError(f"Unknown change type {raw['type']!r}.")
     if raw["scope"] not in ("once", "from_now_on", "whole_semester"):
-        raise ConflictError(f"未知生效范围 {raw['scope']!r}。")
+        raise ConflictError(f"Unknown change scope {raw['scope']!r}.")
     if not isinstance(raw["source"], str) or not SOURCE.fullmatch(raw["source"]):
-        raise ConflictError("变更来源需要 moodle:/artemis:/tumonline:/gmail: 前缀。")
+        raise ConflictError("The source must begin with moodle:, artemis:, tumonline:, or gmail:.")
     for key in ("original", "new"):
         slot = raw.get(key)
         if not slot:
             if key == "new":
                 continue  # 允许缺新时间，交由 R0 报待确认，绝不猜
-            raise ConflictError("缺少 original 时段。")
+            raise ConflictError("The original time slot is missing.")
         if not isinstance(slot, dict):
-            raise ConflictError(f"{key} 必须是对象。")
+            raise ConflictError(f"{key} must be an object.")
         _day(slot.get("date"), f"{key}.date")
         _interval(slot, key)
     confidence = raw.get("confidence", 1.0)
     if not isinstance(confidence, (int, float)) or isinstance(confidence, bool) or not 0 <= confidence <= 1:
-        raise ConflictError("confidence 必须是 0..1 的数字。")
+        raise ConflictError("confidence must be a number from 0 to 1.")
     result = {
         "id": str(raw["id"]), "course_key": str(raw["course_key"]),
         "title": str(raw.get("title") or raw["course_key"]),
@@ -177,27 +177,27 @@ def normalize_change(raw):
     }
     _safe(result)
     if len(json.dumps(result, ensure_ascii=False)) > 20000:
-        raise ConflictError("单条变更过长。")
+        raise ConflictError("A change exceeds the size limit.")
     return result
 
 
 def normalize_commitment(raw):
     if not isinstance(raw, dict):
-        raise ConflictError("既有安排必须是对象。")
+        raise ConflictError("A commitment must be an object.")
     required = ("id", "type", "title", "start", "end")
     if any(not raw.get(k) for k in required):
-        raise ConflictError(f"既有安排缺少字段：{[k for k in required if not raw.get(k)]}。")
+        raise ConflictError(f"Missing commitment fields {[k for k in required if not raw.get(k)]}.")
     if raw["type"] not in ("class", "study_block", "deadline", "exam", "personal"):
-        raise ConflictError(f"未知安排类型 {raw['type']!r}。")
+        raise ConflictError(f"Unknown commitment type {raw['type']!r}.")
     recurrence = raw.get("recurrence", "weekly")
     if recurrence not in ("weekly", "once"):
-        raise ConflictError("recurrence 只能是 weekly 或 once。")
+        raise ConflictError("recurrence must be weekly or once.")
     if recurrence == "once":
-        _day(raw.get("date"), "安排.date")
+        _day(raw.get("date"), "commitment.date")
     weekday = raw.get("weekday")
     if weekday is not None and (not isinstance(weekday, int) or not 0 <= weekday <= 6):
-        raise ConflictError("weekday 必须是 0..6。")
-    _interval(raw, "安排")
+        raise ConflictError("weekday must be between 0 and 6.")
+    _interval(raw, "Commitment")
     return {
         "id": str(raw["id"]), "type": raw["type"], "course_key": raw.get("course_key"),
         "title": str(raw["title"]), "date": raw.get("date"), "weekday": weekday,
@@ -241,7 +241,7 @@ def expand(change, semester):
     """返回 [(原日期, 新日期)]；整学期生效的调课要逐周检查。"""
     start, end = _day(semester["start"]), _day(semester["end"])
     if end < start:
-        raise ConflictError("学期结束早于开始。")
+        raise ConflictError("The semester end precedes its start.")
     old_day = _day(change["original"]["date"])
     new_day = _day(change["new"]["date"]) if change.get("new") else None
     if change["scope"] == "once":
@@ -283,7 +283,7 @@ def _review(change, reason):
             "change_id": change["id"], "course_key": change["course_key"], "reason": reason,
             "confidence": change["confidence"], "source": change["source"],
             "url": change.get("url"), "quote": change.get("quote"),
-            "explanation": f"「{change['title']}」{reason}，系统不下结论，请人工确认后再检测。"}
+            "explanation": f"{change['title']} · {reason}. Check this change before running detection again."}
 
 
 # ---------------------------------------------------------------- 纯函数主流程
@@ -314,19 +314,19 @@ def detect(changes, commitments, *, semester, special_dates=None,
         confirmed = [c for c in group if c["confirmed_by"] in ("professor", "tutor")]
         if len(variants) > 1 and len(confirmed) != 1:
             for ch in group:
-                reviews.append(_review(ch, "同一课次在不同来源里给出了不同的新时间，且没有唯一的官方更正"))
+                reviews.append(_review(ch, "sources give different times and there is no single official correction"))
             continue
 
     for ch in norm_changes:
         # R0：不确定性门槛
         if ch["type"] != "cancel" and ch["new"] is None:
-            reviews.append(_review(ch, "没有给出调往何时"))
+            reviews.append(_review(ch, "the new time is missing"))
             continue
         if ch["confidence"] < confidence_floor:
-            reviews.append(_review(ch, f"抽取置信度 {ch['confidence']:.2f} 低于 {confidence_floor:.2f}"))
+            reviews.append(_review(ch, f"extraction confidence {ch['confidence']:.2f} is below {confidence_floor:.2f}"))
             continue
         if ch["confirmed_by"] in ("student", "unknown"):
-            reviews.append(_review(ch, "只有学生转述或身份无法核实"))
+            reviews.append(_review(ch, "the source is a student report or its role could not be verified"))
             continue
 
         for old_day, new_day in expand(ch, semester):
@@ -338,21 +338,21 @@ def detect(changes, commitments, *, semester, special_dates=None,
                 opportunities.append({"date": old_day.isoformat(),
                                      "interval": list(_interval(ch["original"])),
                                      "course_key": ch["course_key"],
-                                     "explanation": (f"{_shown(old_day, ch['original'])} 的 {ch['title']} "
-                                                     f"已改到 {_shown(new_day, pair)}，原时段空出来了。")})
+                                     "explanation": (f"{ch['title']} moved from {_shown(old_day, ch['original'])} "
+                                                     f"to {_shown(new_day, pair)}, freeing the original time slot.")})
 
             # R8：硬约束
             if new_day < semester_start or new_day > _day(semester["end"]):
                 conflicts.append(_conflict("R8_HARD_CONSTRAINT", "warning", ch, new_day,
-                    f"调课后的 {_shown(new_day, pair)} 落在学期范围之外。"))
+                    f"The new time ({_shown(new_day, pair)}) is outside the semester."))
             if new_interval[0] < day_start or new_interval[1] > day_end:
                 conflicts.append(_conflict("R8_HARD_CONSTRAINT", "warning", ch, new_day,
-                    f"调课后的 {_shown(new_day, pair)} 落在 07:00–22:00 的硬约束之外。",
+                    f"The new time ({_shown(new_day, pair)}) is outside the 07:00–22:00 scheduling window.",
                     interval=list(new_interval)))
             rule = special_dates.get(new_day.isoformat())
             if rule and "不排任务" in str(rule):
                 conflicts.append(_conflict("R8_HARD_CONSTRAINT", "warning", ch, new_day,
-                    f"{new_day.isoformat()} 在规划设定里是「{rule}」，不宜安排课程。",
+                    f"The planner excludes {new_day.isoformat()} from class scheduling.",
                     interval=list(new_interval)))
 
             todays = [c for c in active_commitments(norm_commitments, new_day, semester_start)
@@ -363,12 +363,12 @@ def detect(changes, commitments, *, semester, special_dates=None,
             for c, iv in intervals:
                 if _overlap(new_interval, iv):
                     conflicts.append(_conflict("R1_TIME_OVERLAP", "blocking", ch, new_day,
-                        f"调课后的 {ch['title']}（{_shown(new_day, pair)}）与既有安排 "
-                        f"「{c['title']}」（{c['start']}–{c['end']}）时间重叠。",
+                        f"{ch['title']} ({_shown(new_day, pair)}) now overlaps "
+                        f"{c['title']} ({c['start']}–{c['end']}).",
                         affected=[c["id"]], interval=list(new_interval),
                         suggestions=[{"action": "review_manually", "target": c["id"],
                                       "requires_confirm": True,
-                                      "note": "先确认哪一条优先，再由排程器重排；系统不自动改动。"}]))
+                                      "note": "Confirm which event has priority before rescheduling."}]))
 
             # R2：跨地点通勤不可达（步行 / 骑车分别比较；负间隔是重叠，交给 R1）
             for c, iv in intervals:
@@ -376,11 +376,11 @@ def detect(changes, commitments, *, semester, special_dates=None,
                     continue
                 cases = (
                     (iv[0] - new_interval[1], pair.get("location"), c.get("location"),
-                     f"{_shown(new_day, pair)} 之后 {{gap}} 分钟就要到"
-                     f"「{c['title']}」（{c['start']}，{c.get('location') or '地点未记'}），"),
+                     f"Only {{gap}} min after {_shown(new_day, pair)} to reach "
+                     f"{c['title']} ({c['start']}, {c.get('location') or 'location unknown'}). "),
                     (new_interval[0] - iv[1], c.get("location"), pair.get("location"),
-                     f"「{c['title']}」（{c['end']}）结束后仅 {{gap}} 分钟就要上 "
-                     f"{ch['title']}（{pair['start']}，{pair.get('location') or '地点未记'}），"),
+                     f"Only {{gap}} min after {c['title']} ends ({c['end']}) to reach "
+                     f"{ch['title']} ({pair['start']}, {pair.get('location') or 'location unknown'}). "),
                 )
                 for gap, src, dst, template in cases:
                     if gap < 0:
@@ -396,22 +396,22 @@ def detect(changes, commitments, *, semester, special_dates=None,
                     severity = ("warning" if info["estimated"]
                                 else "blocking" if gap < bike_need else "warning")
                     if table["legacy"]:
-                        detail = f"小于 {buffer_minutes} 分钟通勤缓冲。"
+                        detail = f"This is below the {buffer_minutes} min travel buffer."
                     else:
-                        modes = "、".join(
-                            f"{commute.MODE_LABELS[m]} {info[m] + info['buffer']} 分钟"
-                            f"（{'够' if gap >= info[m] + info['buffer'] else '不够'}）"
+                        modes = ", ".join(
+                            f"{commute.MODE_LABELS[m]} {info[m] + info['buffer']} min "
+                            f"({'enough time' if gap >= info[m] + info['buffer'] else 'too little time'})"
                             for m in commute.MODES)
-                        detail = (f"可用间隔 {gap} 分钟；{src or '?'} → {dst or '?'} 需要 {modes}"
-                                  f"（已含 {info['buffer']} 分钟余量）。")
+                        detail = (f"{gap} min available. {src or '?'} → {dst or '?'} requires {modes} "
+                                  f"(including a {info['buffer']} min buffer).")
                     suggestions = []
                     if not info["estimated"] and gap >= bike_need:
                         suggestions.append({"action": "switch_to_bike", "requires_confirm": True,
-                                            "note": f"改骑车约 {bike_need} 分钟可以赶上，需本人确认"})
+                                            "note": f"Confirm whether cycling can cover the route in about {bike_need} min."})
                     elif not info["estimated"]:
                         suggestions.append({"action": "review_manually", "target": c["id"],
                                             "requires_confirm": True,
-                                            "note": "步行和骑车都来不及，先确认哪条安排优先，再由排程器重排"})
+                                            "note": "Walking and cycling take too long. Confirm which event has priority before rescheduling."})
                     conflicts.append(_conflict(
                         "R2_COMMUTE", severity, ch, new_day,
                         template.format(gap=gap) + detail,
@@ -422,11 +422,11 @@ def detect(changes, commitments, *, semester, special_dates=None,
 
             # R4：依赖锚点失效
             for task in ch["anchor_tasks"]:
-                anchor = _day(task.get("date"), "锚点任务.date")
+                anchor = _day(task.get("date"), "linked task.date")
                 if anchor == old_day and new_day != old_day:
                     conflicts.append(_conflict("R4_ANCHOR_BROKEN", "warning", ch, new_day,
-                        f"任务「{task.get('title', task.get('id'))}」仍安排在原课次 "
-                        f"{old_day.isoformat()}，但课已改到 {new_day.isoformat()}，预习/复习的锚点失效。",
+                        f"{task.get('title', task.get('id'))} is still linked to the class on "
+                        f"{old_day.isoformat()}. The class moved to {new_day.isoformat()}, so review the timing of the linked work.",
                         affected=[task.get("id")],
                         suggestions=[{"action": "move_task", "target": task.get("id"),
                                       "from": old_day.isoformat(),
@@ -435,12 +435,12 @@ def detect(changes, commitments, *, semester, special_dates=None,
 
             # R5：截止倒挂
             for dl in ch["deadlines"]:
-                due = _day(dl.get("date"), "截止.date")
+                due = _day(dl.get("date"), "deadline.date")
                 if due < new_day or (due == new_day and
                                      _minutes(dl.get("time") or "23:59") <= new_interval[0]):
                     conflicts.append(_conflict("R5_DEADLINE_INVERSION", "blocking", ch, new_day,
-                        f"「{dl.get('title', dl.get('id'))}」的截止（{due.isoformat()}）不晚于新的上课时间 "
-                        f"{_shown(new_day, pair)}，出现「先交作业后上课」。",
+                        f"{dl.get('title', dl.get('id'))} is due {due.isoformat()}, at or before the new class time "
+                        f"({_shown(new_day, pair)}).",
                         affected=[dl.get("id")], interval=list(new_interval)))
 
             # R6：重复展开产生的冲突标出周次
@@ -485,7 +485,7 @@ def _read_json(path, what):
         planner.assert_safe_data(data)
         return data
     except (ValueError, TypeError, OSError, UnicodeError, planner.PlanError):
-        raise ConflictError(f"{what}损坏或含敏感信息，已停止读取。") from None
+        raise ConflictError(f"Could not read {what}. The file is damaged or contains sensitive information.") from None
 
 
 def read_ledger(root):
@@ -494,18 +494,18 @@ def read_ledger(root):
         return None
     if not isinstance(data, dict) or not isinstance(data.get("semester"), dict) \
             or not isinstance(data.get("commitments"), list):
-        raise ConflictError(f"{LEDGER} 需要 semester 和 commitments。")
-    _day(data["semester"].get("start"), "学期开始")
-    _day(data["semester"].get("end"), "学期结束")
+        raise ConflictError(f"{LEDGER} must include semester and commitments.")
+    _day(data["semester"].get("start"), "Semester start")
+    _day(data["semester"].get("end"), "Semester end")
     return data
 
 
 def _calendar_period(start, end, ledger=None):
-    first, last = _day(start, "课表开始日期"), _day(end, "课表结束日期")
+    first, last = _day(start, "Timetable start date"), _day(end, "Timetable end date")
     if first > last:
-        raise ConflictError("课表结束日期必须等于或晚于开始日期。")
+        raise ConflictError("The timetable end date must be on or after the start date.")
     if ledger and (start < ledger["semester"]["start"] or end > ledger["semester"]["end"]):
-        raise ConflictError("请选择既有安排基线的学期范围内的日期。")
+        raise ConflictError("Choose dates within the semester in the baseline timetable.")
     return first, last
 
 
@@ -516,7 +516,7 @@ def tumonline_window(root, start, end):
     before = max(0, (today - first).days) + 2
     after = max(0, (last - today).days) + 2
     if max(before, after) > 400:
-        raise ConflictError("所选日期超出 TUMonline 日历工具可读取的范围。")
+        raise ConflictError("The selected dates are outside the range available from TUMonline.")
     return before, after
 
 
@@ -553,7 +553,7 @@ def _tumonline_commitment(event):
 def import_tumonline_calendar(root, events, start, end, *, preview=None):
     """Preview or append dated TUMonline commitments without replacing existing rows."""
     if not isinstance(events, list):
-        raise ConflictError("TUMonline 日历返回了无法读取的课表。")
+        raise ConflictError("Could not read the timetable returned by TUMonline.")
     root = Path(root)
     with planner.planner_lock(root) if preview is not None else nullcontext():
         ledger = read_ledger(root)
@@ -595,7 +595,7 @@ def import_tumonline_calendar(root, events, start, end, *, preview=None):
         if preview is None:
             return {"preview": fingerprint, "new": len(additions), "examples": additions[:8], **counts}
         if fingerprint != preview:
-            raise ConflictError("课表或安排基线已更新，请重新预览后确认。")
+            raise ConflictError("The calendar or baseline changed. Preview it again before confirming.")
         if additions:
             ledger["commitments"].extend(additions)
             planner._write_json(root / LEDGER, ledger)
@@ -608,7 +608,7 @@ def read_changes(root):
         return []
     items = data.get("changes") if isinstance(data, dict) else data
     if not isinstance(items, list):
-        raise ConflictError(f"{CHANGES} 需要 changes 列表。")
+        raise ConflictError(f"{CHANGES} must include a changes list.")
     return items
 
 
@@ -617,7 +617,7 @@ def read_receipts(root):
     if data is None:
         return {"version": 1, "acked": {}}
     if not isinstance(data, dict) or not isinstance(data.get("acked"), dict):
-        raise ConflictError(f"{RECEIPTS} 格式不正确。")
+        raise ConflictError(f"Invalid review history in {RECEIPTS}.")
     return data
 
 
@@ -629,7 +629,7 @@ def read_commute(root):
     try:
         return commute.normalize(data)
     except planner.PlanError as exc:
-        raise ConflictError(f"{COMMUTE} 格式不正确：{exc}") from None
+        raise ConflictError(f"Invalid travel times in {COMMUTE}. {exc}") from None
 
 
 def init_commute(root):
@@ -650,7 +650,7 @@ def init_commute(root):
 def import_commute(root, entries):
     """把实测的地点对合并进通勤表（按地点对去重）。只写 通勤时间.json。"""
     if not isinstance(entries, list) or not entries:
-        raise ConflictError("需要非空的通勤测量值列表。")
+        raise ConflictError("Provide a list with at least one measured route.")
     root = Path(root)
     with planner.planner_lock(root):
         raw = _read_json(root / COMMUTE, COMMUTE) or {}
@@ -661,14 +661,14 @@ def import_commute(root, entries):
         alias_table = {"aliases": aliases}
         for item in entries:
             if not isinstance(item, dict):
-                raise ConflictError("每条测量值必须是对象。")
+                raise ConflictError("Each travel-time entry must be an object.")
             try:
                 a = commute.canonical(item.get("from"), alias_table)
                 b = commute.canonical(item.get("to"), alias_table)
             except planner.PlanError as exc:
                 raise ConflictError(str(exc)) from None
             if not a or not b or a == b:
-                raise ConflictError("每条测量值需要两个不同的 from / to 地点。")
+                raise ConflictError("Each route must have different from and to locations.")
             locations.setdefault(a, {"name": a})
             locations.setdefault(b, {"name": b})
             matrix[commute.pair_key(a, b)] = {
@@ -682,7 +682,7 @@ def import_commute(root, entries):
         try:
             commute.normalize(data)
         except planner.PlanError as exc:
-            raise ConflictError(f"通勤测量值不合法：{exc}") from None
+            raise ConflictError(f"Invalid travel time. {exc}") from None
         planner._write_json(root / COMMUTE, data)
     return {"ok": True, "pairs": len(matrix), "imported": len(entries)}
 
@@ -732,7 +732,7 @@ def report(root):
     table = read_commute(root)
     if ledger is None:
         return {"version": 1, "setup_required": True,
-                "hint": f"还没有 {LEDGER}。导入 TUMonline 课表，或运行 python -I conflict_engine.py init 手动填写固定课表。",
+                "hint": "Set up a baseline timetable by importing from TUMonline or running python -I conflict_engine.py init.",
                 "rules": RULES, "summary": _empty_summary(),
                 "conflicts": [], "needs_review": [], "opportunities": [],
                 "commute": _commute_view(table, None, changes),
@@ -763,7 +763,7 @@ def report(root):
 def ingest(root, changes):
     """把归一化后的调课通知合并进 变更.json（按 id 去重）。写入需用户确认。"""
     if not isinstance(changes, list) or not changes:
-        raise ConflictError("需要非空的变更列表。")
+        raise ConflictError("Provide a list with at least one timetable change.")
     normalized = [normalize_change(c) for c in changes]
     root = Path(root)
     with planner.planner_lock(root):
@@ -779,14 +779,14 @@ def ingest(root, changes):
 def ack(root, ids, *, now=None):
     """标记冲突已处理。只写 冲突回执.json，不改计划、不改课表。"""
     if not isinstance(ids, list) or not ids or any(not isinstance(i, str) or not i for i in ids):
-        raise ConflictError("需要冲突编号列表。")
+        raise ConflictError("Provide a list of conflict IDs.")
     root = Path(root)
     with planner.planner_lock(root):
         snapshot = report(root)
         known = {item["id"] for item in snapshot["conflicts"] + snapshot["needs_review"]}
         unknown = [i for i in ids if i not in known]
         if unknown:
-            raise ConflictError(f"编号不存在，未更改记录：{unknown[:3]}")
+            raise ConflictError(f"These conflict IDs do not exist. No records changed ({unknown[:3]}).")
         receipts = read_receipts(root)
         stamp = (now or datetime.now().astimezone()).isoformat(timespec="seconds")
         for key in ids:

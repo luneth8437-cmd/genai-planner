@@ -27,11 +27,11 @@ def _safe_file(path, root):
 
 def _bytes(path):
     if path.stat().st_size > MAX_BYTES:
-        raise RetrievalError("文件超过 64 MiB。")
+        raise RetrievalError("The file exceeds 64 MiB.")
     with path.open("rb") as handle:
         raw = handle.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:
-        raise RetrievalError("文件超过 64 MiB。")
+        raise RetrievalError("The file exceeds 64 MiB.")
     return raw
 
 
@@ -54,16 +54,16 @@ def _chunks(path, raw):
         try:
             from pypdf import PdfReader
         except ImportError as exc:
-            raise RetrievalError("索引 PDF 需要在项目环境安装 pypdf。") from exc
+            raise RetrievalError("Install pypdf in the project environment to index PDFs.") from exc
         try:
             reader = PdfReader(io.BytesIO(raw))
             if reader.is_encrypted:
-                raise RetrievalError("加密 PDF 跳过。")
+                raise RetrievalError("Skipped an encrypted PDF.")
             pages = [(i, page.extract_text() or "") for i, page in enumerate(reader.pages, 1)]
         except RetrievalError:
             raise
         except Exception as exc:
-            raise RetrievalError("PDF 无法提取文字。") from exc
+            raise RetrievalError("Could not extract text from the PDF.") from exc
     else:
         pages = [(None, raw.decode("utf-8-sig"))]
     chunks = []
@@ -81,7 +81,7 @@ def _chunks(path, raw):
                 break
             start = end - 80
     if not chunks:
-        raise RetrievalError("没有可索引的文字，扫描 PDF 需先做 OCR。")
+        raise RetrievalError("No indexable text. Scanned PDFs need OCR first.")
     planner.assert_safe_data(chunks)
     return chunks
 
@@ -94,20 +94,20 @@ def _model(semantic):
     except local_embeddings.EmbeddingError as exc:
         raise RetrievalError(str(exc)) from exc
     if result is None:
-        raise RetrievalError("请先配置本地语义模型 TUM_RETRIEVAL_MODEL。")
+        raise RetrievalError("Configure a local semantic model with TUM_RETRIEVAL_MODEL first.")
     return result
 
 
 def _connect(root, *, read_only=False):
     path = Path(root) / INDEX
     if path.is_symlink() or (path.exists() and not path.is_file()):
-        raise RetrievalError("资料检索索引路径无效。")
+        raise RetrievalError("The materials index path is invalid.")
     return sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True) if read_only else sqlite3.connect(path)
 
 
 def rebuild(root, study_root, semantic=False):
     if type(semantic) is not bool:
-        raise RetrievalError("语义索引设置无效。")
+        raise RetrievalError("The semantic index configuration is invalid.")
     model, encode = _model(semantic)
     root, study_root = Path(root), Path(study_root).resolve()
     added, kept, skipped, seen = 0, 0, [], set()
@@ -128,11 +128,11 @@ def rebuild(root, study_root, semantic=False):
                     try:
                         bounds = (root / IMPORT_DIR).resolve() if expected is None else study_root
                         if not _safe_file(path, bounds):
-                            raise RetrievalError("文件已移走或位于授权目录之外。")
+                            raise RetrievalError("The file was moved or is outside the authorized directory.")
                         raw = _bytes(path)
                         version = hashlib.sha256(raw).hexdigest()
                         if expected is not None and version != expected:
-                            raise RetrievalError("文件版本已变，需先更新材料索引。")
+                            raise RetrievalError("The file has changed. Update the materials index first.")
                         old = previous.get(ident)
                         # Keyword refreshes can reuse unchanged passages and any existing vectors.
                         if old is not None and old[0] == version and (not semantic or old[1] == model):
@@ -141,7 +141,7 @@ def rebuild(root, study_root, semantic=False):
                             continue
                         chunks = _chunks(path, raw)
                     except (UnicodeError, OSError, planner.PlanError, study_materials.MaterialError) as exc:
-                        reason = str(exc) if isinstance(exc, RetrievalError) else "文件无法读取或内容不适合加入索引。"
+                        reason = str(exc) if isinstance(exc, RetrievalError) else "The file could not be read or indexed."
                         skipped.append({"name": path.name, "reason": reason})
                         continue
                     vectors = []
@@ -163,15 +163,15 @@ def rebuild(root, study_root, semantic=False):
                     db.execute("DELETE FROM chunks WHERE id=?", (stale,))
                     db.execute("DELETE FROM docs WHERE id=?", (stale,))
         except sqlite3.Error as exc:
-            raise RetrievalError("无法更新本地索引，请检查 SQLite FTS5 和索引文件。") from exc
+            raise RetrievalError("Could not update the local index. Check SQLite FTS5 and the index file.") from exc
     return {"indexed": added, "unchanged": kept, "skipped": skipped}
 
 
 def search(root, query, course="", mode="keyword"):
     if not isinstance(query, str) or not query.strip() or len(query) > 400:
-        raise RetrievalError("查询需要 1–400 个字符。")
+        raise RetrievalError("Enter a query of 1–400 characters.")
     if not isinstance(course, str) or len(course) > 40 or mode not in ("keyword", "semantic", "hybrid"):
-        raise RetrievalError("检索模式或课程编号无效。")
+        raise RetrievalError("Invalid search mode or course code.")
     if not (Path(root) / INDEX).exists():
         return {"ready": False, "results": []}
     course = course.strip().upper()
@@ -221,4 +221,4 @@ def search(root, query, course="", mode="keyword"):
             return {"ready": True, "results": hits,
                     "semantic_indexed": bool(semantic) if encode else None}
     except (sqlite3.Error, ValueError) as exc:
-        raise RetrievalError("无法查询本地索引，请检查模型文件或重新建立索引。") from exc
+        raise RetrievalError("Could not search the local index. Check the model files or rebuild the index.") from exc

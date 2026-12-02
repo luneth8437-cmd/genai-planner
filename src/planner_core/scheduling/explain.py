@@ -1,7 +1,7 @@
 """排程解释：把「为什么排在这个时间」落成可核对的事实。
 
 不调用 LLM，也不事后编故事：每条理由都来自固定课表、已排任务、每日额度和截止时间。
-解释是给用户看的，所以用中文短句；每条事实都单独给出，网页可以展开看细节。
+The web interface shows the summary first and expands each supporting fact on demand.
 """
 
 from __future__ import annotations
@@ -93,22 +93,22 @@ def explain(plan: PlanResult, tasks, commitments,
 
         deadline = task.deadline_at() if task else None
         if task is None:
-            facts.append({"kind": "deadline", "text": "任务信息缺失，只按空档排入。"})
+            facts.append({"kind": "deadline", "text": "Task details are missing. This slot was chosen based on availability."})
         elif deadline is None:
-            facts.append({"kind": "deadline", "text": "没有截止时间，按优先级和空档排入。"})
+            facts.append({"kind": "deadline", "text": "A task without a deadline is scheduled by priority and availability."})
         else:
             slack = _minutes_until(week_start, deadline, end)
             if slack >= 0:
                 facts.append({"kind": "deadline",
-                              "text": f"距离截止（{deadline.strftime('%m-%d %H:%M')}）还有 "
-                                      f"{slack / 60:.1f} 小时。"})
+                              "text": f"The deadline ({deadline.strftime('%Y-%m-%d %H:%M')}) is "
+                                      f"{slack / 60:.1f} h after this slot ends."})
             else:
                 facts.append({"kind": "deadline",
-                              "text": f"这个位置比截止（{deadline.strftime('%m-%d %H:%M')}）晚 "
-                                      f"{-slack / 60:.1f} 小时，属于迟到补救。"})
-                reasons.append("截止前排不下")
+                              "text": f"The deadline ({deadline.strftime('%Y-%m-%d %H:%M')}) is "
+                                      f"{-slack / 60:.1f} h before this slot ends."})
+                reasons.append("no suitable slot before the deadline")
         if task is not None:
-            facts.append({"kind": "priority", "text": f"优先级 P{task.priority}。"})
+            facts.append({"kind": "priority", "text": f"Priority P{task.priority}."})
 
         day_start, day_end, commit_rows, _ = _blocked_for_day(
             day, plan, commitments, config, week_start)
@@ -120,34 +120,34 @@ def explain(plan: PlanResult, tasks, commitments,
                           and item.start >= day_start)
         if commitment_before:
             facts.append({"kind": "prior_commitments",
-                          "text": f"当天在此之前固定课表已占 {commitment_before // 60} 小时 "
-                                  f"{commitment_before % 60} 分钟。"})
-            reasons.append("当天课表已占不少时间")
+                          "text": f"Earlier commitments use {commitment_before // 60} h "
+                                  f"{commitment_before % 60} min."})
+            reasons.append("fixed commitments take up earlier slots")
         if task_before:
             facts.append({"kind": "prior_tasks",
-                          "text": f"当天在此之前已排其他任务 {task_before // 60} 小时 "
-                                  f"{task_before % 60} 分钟。"})
-            reasons.append("更早的空档给了其他任务")
+                          "text": f"Earlier tasks use {task_before // 60} h "
+                                  f"{task_before % 60} min."})
+            reasons.append("other work takes up earlier slots")
         if usage[day]:
             facts.append({"kind": "daily_load",
-                          "text": f"当天共排 {usage[day] / 60:.1f} 小时（上限 "
-                                  f"{config.daily_cap_minutes / 60:.1f} 小时）。"})
+                          "text": f"This day has {usage[day] / 60:.1f} h of planned work (cap "
+                                  f"{config.daily_cap_minutes / 60:.1f} h)."})
 
         blocked_days = []
         for earlier in range(0, day):
             earlier_start, earlier_end, earlier_commit, earlier_tasks = _blocked_for_day(
                 earlier, plan, commitments, config, week_start)
             if usage[earlier] >= config.daily_cap_minutes:
-                blocked_days.append(f"{WEEKDAY_LABELS[earlier]}学习额度已满")
+                blocked_days.append(f"{WEEKDAY_LABELS[earlier]} is at the daily limit")
             elif _largest_gap(earlier_start, earlier_end, earlier_commit + earlier_tasks) < min_chunk:
-                blocked_days.append(f"{WEEKDAY_LABELS[earlier]}没有 ≥{min_chunk} 分钟空档")
+                blocked_days.append(f"{WEEKDAY_LABELS[earlier]} has no gap of at least {min_chunk} min")
         if blocked_days:
-            facts.append({"kind": "earlier_days", "text": "、".join(blocked_days[:3]) + "。"})
+            facts.append({"kind": "earlier_days", "text": ". ".join(blocked_days[:3]) + "."})
             reasons.append(blocked_days[0])
 
         if not reasons:
-            reasons.append("这是本周最早能满足连续时长和每日上限的空档")
+            reasons.append("earliest slot that fits the required duration and daily limit")
         facts.insert(0, {"kind": "summary",
-                         "text": f"排在{slot}：{'；'.join(reasons[:2])}。"})
+                         "text": f"Scheduled for {slot} · {' · '.join(reasons[:2])}."})
         result[task_id] = facts
     return result

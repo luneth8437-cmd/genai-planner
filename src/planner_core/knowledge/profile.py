@@ -547,17 +547,17 @@ def _allocate_minutes(chosen: list[dict], budget: int, config: KnowledgeConfig) 
 
 
 def _reason(candidate: dict, minutes: int, config: KnowledgeConfig) -> str:
-    """中文说明这条分配的计算依据。"""
+    """Explain the basis for this allocation."""
     days = candidate["days"]
     if days is None:
-        days_text = "未知（按最久未练计）"
+        days_text = "unknown (treated as the longest gap)"
     else:
-        days_text = f"{days:.1f} 天"
+        days_text = f"{days:.1f} days"
     return (
-        f"掌握度 {candidate['mastery']:.2f}；考试权重 {candidate['exam_weight']:.2f}；"
-        f"距上次练习 {days_text}，遗忘系数 {candidate['forgetting']:.2f}"
-        f"（超过 {config.forgetting_base_days:g} 天后按 {config.forgetting_scale_days:g} 天的尺度上升）；"
-        f"需求 = (1-{candidate['mastery']:.2f})×{candidate['exam_weight']:.2f}"
-        f"×{candidate['forgetting']:.2f} = {candidate['needs']:.3f}；"
-        f"按需求比例分得 {minutes} 分钟。"
+        f"Mastery {candidate['mastery']:.2f}, exam weight {candidate['exam_weight']:.2f}. "
+        f"Time since last practice {days_text}, forgetting factor {candidate['forgetting']:.2f} "
+        f"(rises after {config.forgetting_base_days:g} days on a {config.forgetting_scale_days:g}-day scale). "
+        f"Review need = (1 − {candidate['mastery']:.2f}) × {candidate['exam_weight']:.2f} "
+        f"× {candidate['forgetting']:.2f} = {candidate['needs']:.3f}. "
+        f"Allocated {minutes} min proportionally."
     )

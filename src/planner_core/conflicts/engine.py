@@ -9,9 +9,9 @@
     C4  重复未合并          同课程、同标题、同截止，却仍是两条
     C5  时间重叠            计划内部、计划与固定课表互相压时间
     C6  截止倒挂            排到的结束时间晚于截止
-    C7  单日超量            某天计划分钟数超过每日学习上限
+    C7  Daily study limit exceeded            某天计划分钟数超过每日学习上限
     C8  通勤不可达          相邻两节在不同地点，间隔小于步行/缓冲时间
-    C9  容量缺口            本周任务总量超过可用时间（排程器的诚实诊断）
+    C9  容量缺口            This week's work exceeds the available time.（排程器的诚实诊断）
     C10 高优先级被放弃      P4/P5 任务没排进去
     C11 睡眠时间违规        计划块落在 07:00–23:00 之外
     C12 固定安排重叠        课表本身有两节互相重叠（数据问题）
@@ -33,18 +33,18 @@ from ..core.timeutil import (
 )
 
 CONFLICT_RULES = {
-    "C1_REVIEW": "数据不确定，进入人工确认队列",
-    "C2_IMPLAUSIBLE_TIME": "截止/考试时间落在凌晨，判定为可疑",
-    "C3_PAST_DUE": "任务已经过期但未完成",
-    "C4_DUPLICATE_UNMERGED": "同一任务仍有两条未合并",
-    "C5_TIME_OVERLAP": "计划与计划/固定课表时间重叠",
-    "C6_DEADLINE_LATE": "排到的结束时间晚于截止时间",
-    "C7_DAILY_OVERLOAD": "单日计划超过每日学习上限",
-    "C8_COMMUTE_GAP": "相邻安排之间的通勤时间不足",
-    "C9_CAPACITY_DEFICIT": "本周任务总量超过可用时间",
-    "C10_HIGH_PRIORITY_DROPPED": "高优先级任务没有排入",
-    "C11_OUTSIDE_WAKING": "计划块落在睡眠/休息时段",
-    "C12_COMMITMENT_OVERLAP": "固定课表内部有重叠",
+    "C1_REVIEW": "Confirm uncertain task details before scheduling.",
+    "C2_IMPLAUSIBLE_TIME": "The deadline or exam time falls overnight.",
+    "C3_PAST_DUE": "The task is still open after its deadline.",
+    "C4_DUPLICATE_UNMERGED": "Two entries may refer to the same task.",
+    "C5_TIME_OVERLAP": "Scheduled tasks or fixed commitments overlap.",
+    "C6_DEADLINE_LATE": "The scheduled end is after the deadline.",
+    "C7_DAILY_OVERLOAD": "Planned work exceeds the daily limit.",
+    "C8_COMMUTE_GAP": "Consecutive events allow too little travel time.",
+    "C9_CAPACITY_DEFICIT": "This week's work exceeds the available time.",
+    "C10_HIGH_PRIORITY_DROPPED": "A high-priority task could not be scheduled.",
+    "C11_OUTSIDE_WAKING": "Work is planned outside available hours.",
+    "C12_COMMITMENT_OVERLAP": "Fixed commitments overlap.",
 }
 
 
@@ -130,14 +130,14 @@ def _overlaps(rows: list[dict], week_start: str) -> list[dict]:
                 rule = "C5_TIME_OVERLAP"
             date = (parse_date(week_start) + timedelta(days=left["start"] // 1440)).isoformat()
             result.append(_conflict(
-                rule, "blocking", "时间重叠",
+                rule, "blocking", "Time overlap",
                 f"「{left['title']}」（{minutes_clock(left['start'] % 1440)}–{minutes_clock(left['end'] % 1440)}）"
-                f"与「{right['title']}」（{minutes_clock(right['start'] % 1440)}–"
-                f"{minutes_clock(right['end'] % 1440)}）重叠。",
+                f"overlaps {right['title']} ({minutes_clock(right['start'] % 1440)}–"
+                f"{minutes_clock(right['end'] % 1440)}).",
                 affected=[left["id"], right["id"]], date=date,
                 suggestions=[{"action": "reschedule", "target": right["id"],
                               "requires_confirm": True,
-                              "note": "由排程器重排其中一条；系统不自动改动。"}]))
+                              "note": "Consider rescheduling one of these items."}]))
     return result
 
 
@@ -164,13 +164,13 @@ def _commute_gaps(commitments: list[dict], config: ConflictConfig, commute_minut
             required = int(required) if required is not None else config.commute_buffer_minutes
             if gap < required:
                 result.append(_conflict(
-                    "C8_COMMUTE_GAP", "warning", "通勤时间不足",
-                    f"「{left['title']}」结束后只有 {gap} 分钟就要到「{right['title']}」，"
-                    f"两地之间至少需要 {required} 分钟。",
+                    "C8_COMMUTE_GAP", "warning", "Insufficient travel time",
+                    f"Only {gap} min between {left['title']} and {right['title']}. "
+                    f"Travel between them takes at least {required} min.",
                     affected=[left["id"], right["id"]],
                     date=left["date"],
                     suggestions=[{"action": "review_manually", "requires_confirm": True,
-                                  "note": "确认能否骑车/换地点，或调整其中一节的安排。"}]))
+                                  "note": "Check cycling time, an alternate location, or a schedule change."}]))
     return result
 
 
@@ -189,13 +189,13 @@ def _deadline_conflicts(plan: PlanResult, tasks: dict, week_start: str) -> list[
         if key in result:
             continue
         result[key] = _conflict(
-            "C6_DEADLINE_LATE", "blocking", "排程晚于截止",
-            f"「{item.title}」排到 {ended.strftime('%m-%d %H:%M')} 才结束，"
-            f"比截止 {deadline.strftime('%m-%d %H:%M')} 晚 {lateness // 60} 小时 {lateness % 60} 分钟。",
+            "C6_DEADLINE_LATE", "blocking", "Scheduled after deadline",
+            f"{item.title} ends at {ended.strftime('%Y-%m-%d %H:%M')}, "
+            f"{lateness // 60} h {lateness % 60} min after the deadline ({deadline.strftime('%Y-%m-%d %H:%M')}).",
             affected=[item.task_id], date=ended.date().isoformat(),
             evidence=_task_evidence(task) if task else (),
             suggestions=[{"action": "reschedule", "target": item.task_id, "requires_confirm": True,
-                          "note": "换到更早的空档，或与用户确认是否放弃这项。"}],
+                          "note": "Move the task earlier or confirm it can be skipped."}],
             extra={"lateness_minutes": lateness})
     return list(result.values())
 
@@ -210,12 +210,12 @@ def _daily_overload(plan: PlanResult, config: ConflictConfig, week_start: str) -
             continue
         date = (parse_date(week_start) + timedelta(days=day)).isoformat()
         result.append(_conflict(
-            "C7_DAILY_OVERLOAD", "blocking", "单日超量",
-            f"{date} 安排了 {minutes / 60:.1f} 小时，超过每日上限 "
-            f"{config.daily_cap_minutes / 60:.1f} 小时。",
+            "C7_DAILY_OVERLOAD", "blocking", "Daily study limit exceeded",
+            f"{date} has {minutes / 60:.1f} h scheduled, above the daily limit of "
+            f"{config.daily_cap_minutes / 60:.1f} h.",
             date=date, affected=[item.task_id for item in plan.items if item.start // 1440 == day],
             suggestions=[{"action": "spread_out", "requires_confirm": True,
-                          "note": "把部分任务挪到本周其他天，或提高当日上限。"}]))
+                          "note": "Move work to another day or increase the daily limit."}]))
     return result
 
 
@@ -227,9 +227,9 @@ def _outside_waking(plan: PlanResult, config: ConflictConfig, week_start: str) -
         if item.end - item.start > 24 * 60 or finish < begin or begin < start_limit or finish > end_limit:
             date = (parse_date(week_start) + timedelta(days=item.start // 1440)).isoformat()
             result.append(_conflict(
-                "C11_OUTSIDE_WAKING", "blocking", "落在睡眠时段",
-                f"「{item.title}」排在 {minutes_clock(begin)}–{minutes_clock(finish)}，"
-                f"不在 {config.day_start}–{config.day_end} 的可安排时间内。",
+                "C11_OUTSIDE_WAKING", "blocking", "Outside available hours",
+                f"{item.title} is scheduled at {minutes_clock(begin)}–{minutes_clock(finish)}, "
+                f"outside the available hours of {config.day_start}–{config.day_end}.",
                 date=date, affected=[item.task_id, f"{item.task_id}#{item.chunk_index}"],
                 suggestions=[{"action": "reschedule", "target": item.task_id,
                               "requires_confirm": True}]))
@@ -256,11 +256,11 @@ def detect(tasks, *, plan: PlanResult | None = None, commitments=(),
         reasons = [issue["detail"] for issue in task.issues if issue["review"]]
         review.append({
             "task_id": task.task_id, "title": task.title, "course_key": task.course_key,
-            "confidence": task.confidence, "reasons": reasons or ["置信度低于门槛"],
+            "confidence": task.confidence, "reasons": reasons or ["Confidence below the review threshold"],
             "sources": [item.source for item in task.evidence],
             "suggestions": [{"action": "confirm_or_correct", "target": task.task_id,
                              "requires_confirm": True,
-                             "note": "在网页上确认正确的日期/课程/类型，再重新排程。"}],
+                             "note": "Confirm the date, course, and task type before rescheduling."}],
         })
 
     # C2 不合理时间
@@ -272,23 +272,23 @@ def detect(tasks, *, plan: PlanResult | None = None, commitments=(),
         minute = deadline.hour * 60 + deadline.minute
         if begin <= minute < finish:
             conflicts.append(_conflict(
-                "C2_IMPLAUSIBLE_TIME", "warning", "时间可疑",
-                f"「{task.title}」的截止/安排时间是 {deadline.strftime('%m-%d %H:%M')}，"
-                f"落在凌晨 {config.implausible_start}–{config.implausible_end}，很可能是抽取错误。",
+                "C2_IMPLAUSIBLE_TIME", "warning", "Unlikely time",
+                f"{task.title} is due at {deadline.strftime('%Y-%m-%d %H:%M')}, "
+                f"within the overnight review window of {config.implausible_start}–{config.implausible_end}.",
                 affected=[task.task_id], date=deadline.date().isoformat(),
                 evidence=_task_evidence(task),
                 suggestions=[{"action": "confirm_or_correct", "target": task.task_id,
                               "requires_confirm": True,
-                              "note": "先核对原始通知；确认之前不要按这个时间排。"}]))
+                              "note": "Check the original source before scheduling around this time."}]))
         if deadline < current and task.completed is not True and not task.cancelled:
             conflicts.append(_conflict(
-                "C3_PAST_DUE", "warning", "任务已过期",
-                f"「{task.title}」的截止时间 {deadline.strftime('%Y-%m-%d %H:%M')} 已经过去，仍未完成。",
+                "C3_PAST_DUE", "warning", "Overdue task",
+                f"{task.title} is still open after its deadline ({deadline.strftime('%Y-%m-%d %H:%M')}).",
                 affected=[task.task_id], date=deadline.date().isoformat(),
                 evidence=_task_evidence(task),
                 suggestions=[{"action": "carry_forward", "target": task.task_id,
                               "requires_confirm": True,
-                              "note": "顺延到本周并标记为欠账，或确认放弃。"}]))
+                              "note": "Carry the task into this week or confirm it can be skipped."}]))
 
     # C4 重复未合并
     groups = {}
@@ -304,12 +304,12 @@ def detect(tasks, *, plan: PlanResult | None = None, commitments=(),
                    for index, left in enumerate(group) for right in group[index + 1:]):
             continue
         conflicts.append(_conflict(
-            "C4_DUPLICATE_UNMERGED", "warning", "可能有重复任务",
-            f"「{group[0].title}」在 {due} 出现了 {len(group)} 条（{course or '课程未知'}），"
-            "可能同一件事被不同来源写成了多条。",
+            "C4_DUPLICATE_UNMERGED", "warning", "Possible duplicate task",
+            f"{group[0].title} has {len(group)} entries for {due} ({course or 'course unknown'}). "
+            "The sources may describe the same task.",
             affected=[task.task_id for task in group], date=due,
             suggestions=[{"action": "review_manually", "requires_confirm": True,
-                          "note": "核对后保留一条，或补充题号让对齐更准确。"}]))
+                          "note": "Keep one entry if these are duplicates, or add exercise numbers to distinguish them."}]))
 
     # 计划相关规则
     if plan is not None:
@@ -326,22 +326,22 @@ def detect(tasks, *, plan: PlanResult | None = None, commitments=(),
         deficit = int(diagnostics.get("deficit_minutes") or 0)
         if deficit > 0:
             conflicts.append(_conflict(
-                "C9_CAPACITY_DEFICIT", "warning", "本周时间不够",
-                f"本周需要 {diagnostics.get('demand_minutes', 0) / 60:.1f} 小时，"
-                f"可用 {diagnostics.get('available_minutes', 0) / 60:.1f} 小时，"
-                f"缺口 {deficit / 60:.1f} 小时；{len(plan.dropped)} 项任务没有排入。",
+                "C9_CAPACITY_DEFICIT", "warning", "Weekly capacity exceeded",
+                f"This week needs {diagnostics.get('demand_minutes', 0) / 60:.1f} h, "
+                f"with {diagnostics.get('available_minutes', 0) / 60:.1f} h available. "
+                f"The gap is {deficit / 60:.1f} h, leaving {len(plan.dropped)} tasks unscheduled.",
                 affected=[item.task_id for item in plan.dropped],
                 date=week_start,
                 suggestions=[{"action": "choose_what_to_drop", "requires_confirm": True,
-                              "note": "系统只能保证在容量内排程；请确认放弃哪些，或提高每日上限。"}]))
+                              "note": "Review which tasks to skip or increase the daily limit."}]))
         high = [item for item in plan.dropped if item.priority >= 4]
         if high:
             conflicts.append(_conflict(
-                "C10_HIGH_PRIORITY_DROPPED", "warning", "高优先级任务被放弃",
-                "以下高优先级任务赶不上截止或没有空档：" + "、".join(item.title for item in high[:5]),
+                "C10_HIGH_PRIORITY_DROPPED", "warning", "Unscheduled high-priority tasks",
+                "High-priority tasks without a suitable slot · " + ", ".join(item.title for item in high[:5]),
                 affected=[item.task_id for item in high], date=week_start,
                 suggestions=[{"action": "reprioritize", "requires_confirm": True,
-                              "note": "确认是否降低优先级、延长截止，或腾出其他时间。"}]))
+                              "note": "Confirm priorities, extend a deadline, or make more time."}]))
 
     uniq = {}
     for conflict in conflicts:

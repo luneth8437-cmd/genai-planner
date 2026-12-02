@@ -149,10 +149,10 @@ def load_points(root) -> dict:
     except FileNotFoundError:
         return {"version": 1, "items": {}}
     except (OSError, UnicodeDecodeError, ValueError):
-        raise BoardError("知识点.json 无法读取或已损坏，已停止写入以免覆盖。")
+        raise BoardError("The concept file (知识点.json) could not be read. Existing entries are safe.")
     if (not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("items"), dict)
             or any(not isinstance(v, dict) or not isinstance(v.get("points"), list) for v in data["items"].values())):
-        raise BoardError("知识点.json 的格式不认识，已停止写入以免覆盖。")
+        raise BoardError("Unrecognized concept file format. Existing entries are safe.")
     return data
 
 
@@ -163,10 +163,10 @@ def load_marks(root) -> dict:
     except FileNotFoundError:
         return {"version": 1, "marks": {}}
     except (OSError, UnicodeDecodeError, ValueError):
-        raise BoardError("清单进度.json 无法读取或已损坏，已停止写入以免覆盖。")
+        raise BoardError("The board progress file (清单进度.json) could not be read. Existing entries are safe.")
     if (not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("marks"), dict)
             or any(not isinstance(v, dict) for v in data["marks"].values())):
-        raise BoardError("清单进度.json 的格式不认识，已停止写入以免覆盖。")
+        raise BoardError("Unrecognized board progress format. Existing entries are safe.")
     return data
 
 
@@ -179,7 +179,7 @@ def _course_names(root, warnings) -> dict:
         import study_settings
         return {k: v["name"] for k, v in study_settings.load_settings(path)["courses"].items() if v.get("name")}
     except (ValueError, OSError, KeyError, TypeError):
-        warnings.append("规划设定.md 暂时无法读取，课程名先用英文。")
+        warnings.append("Could not read the planning settings. Showing course names from the course map.")
         return {}
 
 
@@ -188,13 +188,13 @@ def _materials(root, warnings) -> list[dict]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        warnings.append("还没有材料索引：同步过课程资料后，课件和习题会出现在这里。")
+        warnings.append("Sync course materials to see slides and exercises here.")
         return []
     except (OSError, UnicodeDecodeError, ValueError):
-        warnings.append("材料索引暂时无法读取，课件和习题先不显示。")
+        warnings.append("Could not read the materials index. Slides and exercises are unavailable.")
         return []
     if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("items"), dict):
-        warnings.append("材料索引的格式不认识，课件和习题先不显示。")
+        warnings.append("Unrecognized materials index format. Slides and exercises are unavailable.")
         return []
     by_place = {}
     for item in data["items"].values():
@@ -233,7 +233,7 @@ def _checks(root, warnings) -> tuple[dict, dict]:
         data = study_check.read(root)
         return study_check.grouped(data), data["sources"]
     except (ValueError, OSError):
-        warnings.append("检查记录暂时无法读取，截止日期和 Artemis 练习先不显示。")
+        warnings.append("Could not read the check records. Deadlines and Artemis exercises are unavailable.")
         return {}, {}
 
 
@@ -279,7 +279,7 @@ def _groups(files, key, kind, prefix, marks, now) -> list[dict]:
             single.append(item)
         else:
             numbered.setdefault(number, []).append(item)
-    label = "第 {} 讲" if kind == "slides" else "第 {} 次"
+    label = "Lecture {}" if kind == "slides" else "Exercise {}"
     rows = [{"id": f"{prefix}:{key}:{kind}:{number}", "kind": kind, "number": number,
              "label": label.format(number), "files": [_file_view(i, now) for i in items]}
             for number, items in sorted(numbered.items())]
@@ -365,10 +365,10 @@ def build(root, map_path=course_map.DEFAULT_MAP, *, now=None) -> dict:
         entries = [e.to_dict() for e in course_map.load_course_map(map_path)]
     except FileNotFoundError:
         entries = []
-        warnings.append(f"没有找到课程对照表：{map_path}")
+        warnings.append(f"Course map not found at {map_path}.")
     except (OSError, UnicodeDecodeError):
         entries = []
-        warnings.append("课程对照表无法读取。")
+        warnings.append("Could not read the course map.")
     try:
         marks = load_marks(root)["marks"]
     except BoardError as exc:
@@ -502,7 +502,7 @@ def build(root, map_path=course_map.DEFAULT_MAP, *, now=None) -> dict:
             import date_audit
             missing = date_audit.audit(root, grouped=grouped, now=now)["candidates"]
         except Exception:
-            warnings.append("漏录检查暂时无法完成（检查快照或漏录忽略.json 读不了）。")
+            warnings.append("Could not review missing dates. Check the latest snapshot and dismissed dates file.")
         for candidate in missing:
             candidate["course"] = names.get(candidate["course_key"]) or candidate["course_key"]
     return {"generated_at": now.isoformat(timespec="seconds"), "upcoming": upcoming, "courses": result,
@@ -520,13 +520,13 @@ def _find(board, item_id):
 def set_mark(root, map_path, item_id, done, *, now=None) -> dict:
     """Tick (done=True) or untick one lecture, sheet or Artemis exercise of the board."""
     if not isinstance(item_id, str) or not ITEM_ID.match(item_id):
-        raise BoardError("清单项目编号无效。")
+        raise BoardError("Invalid board item ID.")
     if not isinstance(done, bool):
-        raise BoardError("done 必须是 true 或 false。")
+        raise BoardError("done must be true or false.")
     root = Path(root)
     row = _find(build(root, map_path, now=now), item_id)
     if row is None:
-        raise BoardError("清单里没有这一项，请刷新页面。")
+        raise BoardError("This item is no longer on the board. Refresh the page.")
     if row["kind"] == "artemis":
         _, course, exercise = item_id.split(":")
         try:
@@ -566,11 +566,11 @@ def point_id(item_id, title) -> str:
 def set_point_mark(root, point, state, *, now=None) -> dict:
     """The user's own judgement of one knowledge point: known / fuzzy / unknown, or None to clear."""
     if not isinstance(point, str) or not POINT_ID.match(point):
-        raise BoardError("知识点编号无效。")
+        raise BoardError("Invalid concept ID.")
     if state is not None and state not in POINT_STATES:
-        raise BoardError("状态只能是 known（会）、fuzzy（模糊）、unknown（不会）或清除。")
+        raise BoardError("Choose known, fuzzy, unknown, or clear the rating.")
     if not any(p.get("id") == point for entry in load_points(root)["items"].values() for p in entry["points"]):
-        raise BoardError("没有这个知识点，请刷新页面。")
+        raise BoardError("This concept is no longer on the board. Refresh the page.")
     at = _write_mark(root, "p:" + point, state, now)
     return {"point": point, "state": state, "at": at}
 

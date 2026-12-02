@@ -539,11 +539,11 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.get("/api/board")[1]["possibly_missing"], [])  # no check snapshots yet
         status, data = self.post("/api/board/dismiss", {"id": "0123456789ab"})
         self.assertEqual(status, 400)
-        self.assertIn("不在当前的可能漏录里", data["error"])
+        self.assertIn("no longer in the review list", data["error"])
         self.assertFalse((self.planner_dir / "漏录忽略.json").exists())
         status, data = self.post("/api/board/point", {"point": "0123456789", "state": "known"})
         self.assertEqual(status, 400)
-        self.assertIn("没有这个知识点", data["error"])
+        self.assertIn("no longer on the board", data["error"])
         self.assertEqual(self.calls, [])  # the board never logs in or calls Moodle/Artemis
 
     def test_damaged_artemis_ticks_are_never_overwritten(self):
@@ -597,7 +597,7 @@ class WebTest(unittest.TestCase):
         self.map_path.unlink()
         status, data = self.get("/api/map")
         self.assertEqual((status, data["entries"]), (200, []))
-        self.assertIn("没有找到课程对照表", data["error"])
+        self.assertIn("Course map not found", data["error"])
 
     # -- open folder ---------------------------------------------------------
 

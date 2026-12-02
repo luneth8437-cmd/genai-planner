@@ -21,7 +21,7 @@ def _state(root):
     if data is None:
         return {"version": 1, "attempts": {}}
     if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("attempts"), dict):
-        raise PracticeError("练习记录格式不认识。")
+        raise PracticeError("Unrecognized practice history format.")
     return data
 
 
@@ -35,7 +35,7 @@ def _point(root, map_path, point_id):
             for point in lesson["points"] or ():
                 if point["id"] == point_id and not lesson["points_stale"]:
                     return course["course_key"], point
-    raise PracticeError("没有当前版本的知识点，请刷新课程清单。")
+    raise PracticeError("This concept has changed. Refresh the Course Board.")
 
 
 def _question(root, course, point, attempts):
@@ -43,7 +43,7 @@ def _question(root, course, point, attempts):
     if bank is None:
         bank = []
     if not isinstance(bank, list) or any(not isinstance(q, dict) for q in bank):
-        raise PracticeError("练习题库必须是题目列表。")
+        raise PracticeError("The question bank must contain a list of questions.")
     questions = []
     for q in bank:
         if q.get("course") != course or q.get("point") != point["id"]:
@@ -53,12 +53,12 @@ def _question(root, course, point, attempts):
         if (not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000
                 or not isinstance(answer, str) or not answer.strip() or len(answer) > 8000
                 or level not in ("简单", "中等", "较难")):
-            raise PracticeError("题库中的问题、参考答案或难度无效。")
+            raise PracticeError("A question has an invalid prompt, answer, or difficulty.")
         questions.append((prompt, answer, level))
     if not questions:
         if not point.get("detail"):
-            raise PracticeError("这个知识点暂无参考答案。可补充知识点说明或在本机题库添加练习题。")
-        return f"请用自己的话解释「{point['title']}」。", point["detail"], "中等"
+            raise PracticeError("Add a concept note or a local practice question before practising this concept.")
+        return f"Explain {point['title']} in your own words.", point["detail"], "中等"
     history = [a for a in attempts.values() if a["course"] == course and a["point"] == point["id"]
                and "correct" in a]
     last = max(history, key=lambda a: a["submitted_at"], default=None)
@@ -89,7 +89,7 @@ def start(root, map_path, point_id):
 def _attempt(data, attempt_id):
     attempt = data["attempts"].get(attempt_id) if isinstance(attempt_id, str) else None
     if attempt is None:
-        raise PracticeError("找不到这次练习，请从课程清单重新打开。")
+        raise PracticeError("Practice session not found. Start it again from the Course Board.")
     return attempt
 
 
@@ -121,12 +121,12 @@ def _profile(attempts, course, point):
 
 def submit(root, attempt_id, correct):
     if type(correct) is not bool:
-        raise PracticeError("请选择答对或待复习。")
+        raise PracticeError("Choose Correct or Needs review.")
     with planner.planner_lock(root):
         data = _state(root)
         attempt = _attempt(data, attempt_id)
         if "revealed_at" not in attempt:
-            raise PracticeError("请先查看参考答案。")
+            raise PracticeError("View the reference answer first.")
         duplicate = "correct" in attempt
         if not duplicate:
             end = datetime.fromisoformat(attempt["revealed_at"])

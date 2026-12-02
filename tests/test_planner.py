@@ -88,7 +88,7 @@ class PlannerTest(unittest.TestCase):
     def test_missing_folder_is_explained_not_an_exception(self):
         result = planner.view(self.root / "nowhere", today=TODAY)
         self.assertIsNone(result["plan"])
-        self.assertIn("还没有规划文件夹", result["error"])
+        self.assertIn("Planner folder is missing", result["error"])
 
     def test_ticks_are_written_cleared_and_kept_per_day(self):
         self.assertEqual(planner.set_state(self.root, "2026-10-23", "an-test1", "done"), {"an-test1": "done"})

@@ -128,14 +128,14 @@ class BoardTest(unittest.TestCase):
         self.assertEqual(data["warnings"], [])
         algo = self.course(data, "IMG0001")
         self.assertEqual(algo["name"], "Imaginary Algorithms")  # no 规划设定.md: the English name
-        self.assertEqual([r["label"] for r in algo["slides"]], ["第 1 讲", "第 2 讲", "course-notes"])
+        self.assertEqual([r["label"] for r in algo["slides"]], ["Lecture 1", "Lecture 2", "course-notes"])
         self.assertEqual([f["name"] for f in algo["slides"][0]["files"]],
                          ["IA01 - Lecture 1 - Basics.pdf", "Lecture 1 - Supplement.pdf"])
         self.assertEqual([f["folder"] for f in algo["slides"][0]["files"]], [str(self.algo / "Slides")] * 2)
         self.assertEqual(algo["slides"][0]["id"], "m:IMG0001:slides:1")
         self.assertTrue(algo["slides"][2]["id"].startswith("m:IMG0001:f:"))
         sheets = [r for r in algo["exercises"] if r["kind"] == "sheet"]
-        self.assertEqual([(r["label"], len(r["files"])) for r in sheets], [("第 1 次", 2), ("第 2 次", 1)])
+        self.assertEqual([(r["label"], len(r["files"])) for r in sheets], [("Exercise 1", 2), ("Exercise 2", 1)])
         # Not a document, an old exam, or a Moodle text snapshot: "其他资料", snapshots hidden.
         self.assertEqual(sorted(f["name"] for f in algo["other"]), ["Endterm 2029.pdf", "dataset.sql"])
         self.assertEqual(algo["stats"], {"slides": {"done": 0, "total": 3}, "exercises": {"done": 1, "total": 4}, "new": 2,
@@ -383,7 +383,7 @@ class BoardTest(unittest.TestCase):
         path = self.planner / board.MARKS_FILE
         path.write_text('{"version": 9, "marks": {}}', encoding="utf-8")
         data = self.build()
-        self.assertTrue(any("清单进度.json" in w for w in data["warnings"]))
+        self.assertTrue(any("board progress format" in w for w in data["warnings"]))
         with self.assertRaises(board.BoardError):
             board.set_mark(self.planner, self.map_path, "m:IMG0001:slides:1", True, now=NOW)
         self.assertEqual(path.read_text(encoding="utf-8"), '{"version": 9, "marks": {}}')

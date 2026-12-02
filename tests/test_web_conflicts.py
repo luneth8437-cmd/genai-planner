@@ -121,7 +121,7 @@ class ConflictsWebTest(unittest.TestCase):
         before = self.snapshot()
         status, body = self.post("/api/conflicts/ack", {"ids": [conflict_id]})
         self.assertEqual(status, 400)
-        self.assertIn("确认", body["error"])
+        self.assertIn("Confirm", body["error"])
         self.assertEqual(before, self.snapshot())
 
     def test_ack_writes_receipt_only(self):
@@ -246,7 +246,7 @@ class ConflictsWebTest(unittest.TestCase):
         events[0]["locations"] = ["Room 4"]
         status, error = self.post(path, {**period, "preview": preview["preview"], "confirm": True})
         self.assertEqual(status, 400)
-        self.assertIn("重新预览", error["error"])
+        self.assertIn("Preview it again", error["error"])
         self.assertEqual(before, self.snapshot())
 
     def write_commute(self):
@@ -275,7 +275,7 @@ class ConflictsWebTest(unittest.TestCase):
         status, body = self.post("/api/conflicts/commute", {"entries": [
             {"from": "Campus", "to": "Bahnhof", "walk": 18, "bike": 8}]})
         self.assertEqual(status, 400)
-        self.assertIn("确认", body["error"])
+        self.assertIn("Confirm", body["error"])
         self.assertEqual(before, self.snapshot())
 
     def test_commute_import_writes_only_commute_file(self):

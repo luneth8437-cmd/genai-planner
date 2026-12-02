@@ -21,7 +21,7 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(status, 200)
         course = next(c for c in board["courses"] if c["course_key"] == "IMG0001")
         point = course["slides"][0]["points"][0]
-        self.assertEqual(point["title"], "命题与真值表")
+        self.assertEqual(point["title"], "Propositions and truth tables")
         status, attempt = self.case.post("/api/practice/start", {"point": point["id"]})
         self.assertEqual(status, 200, attempt)
         self.assertEqual(self.case.post("/api/practice/reveal", {"id": attempt["id"]})[0], 200)
@@ -31,14 +31,14 @@ class PreviewTest(unittest.TestCase):
         self.assertEqual(status, 200, report)
         status, hits = self.case.post("/api/retrieval/search", {"course": attempt["course"], "query": attempt["title"]})
         self.assertEqual(status, 200)
-        self.assertEqual(hits["results"][0]["file"], "复习笔记.md")
+        self.assertEqual(hits["results"][0]["file"], "Review Notes.md")
         self.assertEqual(self.case.calls, [])
 
     @unittest.skipUnless(importlib.util.find_spec("pypdf"), "optional PDF reader")
     def test_preview_indexes_a_real_pdf_page(self):
         status, report = self.case.post("/api/retrieval/rebuild", {"confirm": True})
         self.assertEqual((status, report["skipped"]), (200, []))
-        status, hits = self.case.post("/api/retrieval/search", {"course": "IMG0001", "query": "truth table"})
+        status, hits = self.case.post("/api/retrieval/search", {"course": "IMG0001", "query": "assignment of values"})
         self.assertEqual(status, 200)
         self.assertEqual((hits["results"][0]["file"], hits["results"][0]["page"]),
                          ("IA01 - Lecture 1 - Basics.pdf", 3))

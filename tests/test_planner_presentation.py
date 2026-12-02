@@ -150,7 +150,7 @@ class PresentationTest(unittest.TestCase):
             ('2026-11-20', '12:00', 'Theory (INHN0013) Campus Heilbronn', None, 'Poll closes', link + '4', 'deadline'),
             ('2026-11-21', '12:00', 'X', None, 'Foreign link', None, 'quiz')])
         self.assertTrue(result['checked_at'].startswith('2026-11-06T11:50'))
-        self.assertTrue(all(i['note'] == 'Moodle 日历' for i in result['items']))
+        self.assertTrue(all(i['note'] == 'Moodle calendar' for i in result['items']))
 
 
 if __name__ == '__main__':

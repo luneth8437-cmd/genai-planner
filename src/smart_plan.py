@@ -26,16 +26,16 @@ def _week(value: str | None, today: date) -> str:
         try:
             day = date.fromisoformat(value)
         except ValueError:
-            raise SmartPlanError("日期不是真实日期。") from None
+            raise SmartPlanError("Enter a valid calendar date.") from None
     else:
-        raise SmartPlanError("week 需要 YYYY-MM-DD。")
+        raise SmartPlanError("week must use YYYY-MM-DD.")
     return (day - timedelta(days=day.weekday())).isoformat()
 
 
 def build(planner_dir, *, week: str | None = None, mode: str = "auto",
           today: date | None = None, map_path=None) -> dict:
     if mode not in ("auto", "live", "demo"):
-        raise SmartPlanError("mode 只能是 auto / live / demo。")
+        raise SmartPlanError("mode must be auto, live, or demo.")
     planner_dir = Path(planner_dir)
     week_start = _week(week, today or date.today())
     pipeline = PlannerPipeline(planner_dir.parent, planner_dir=planner_dir, map_path=map_path,
@@ -49,7 +49,7 @@ def build(planner_dir, *, week: str | None = None, mode: str = "auto",
         raise
     except (ValueError, OSError, RuntimeError, KeyError, TypeError) as exc:
         # 不把文件内容或个人信息带进网页错误；类型足够定位问题。
-        raise SmartPlanError(f"智能排程计算失败（{type(exc).__name__}），请检查 Planner 文件。") from None
+        raise SmartPlanError(f"Smart Plan could not compute a schedule ({type(exc).__name__}). Check the Planner files.") from None
     report["today"] = (today or date.today()).isoformat()
     report["week_end"] = (date.fromisoformat(report["week_start"]) + timedelta(days=6)).isoformat()
     return report

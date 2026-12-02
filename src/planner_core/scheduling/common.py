@@ -212,18 +212,18 @@ def dropped_reason(spec: TaskSpec, week_start: str, config: SchedulingConfig,
     limit = week_end_minutes(week_start)
     if spec.deadline_minutes is not None and spec.deadline_minutes + late_window_minutes(config) < 0:
         return ("DEADLINE_TOO_OLD",
-                f"截止时间 {spec.deadline.strftime('%Y-%m-%d %H:%M') if spec.deadline else '未知'} "
-                f"已经过去超过 {late_window_minutes(config) / 60:.0f} 小时，排进来只会拖累整体。")
+                f"The deadline ({spec.deadline.strftime('%Y-%m-%d %H:%M') if spec.deadline else 'unknown'}) was "
+                f"more than {late_window_minutes(config) / 60:.0f} h ago, outside the late-work window.")
     if spec.duration > sum(free_minutes(blocks, config).values()):
-        return ("TASK_TOO_LONG", f"需要 {spec.duration} 分钟，超过本周全部可用时间。")
+        return ("TASK_TOO_LONG", f"This task needs {spec.duration} min, more than the remaining time this week.")
     if demand > available:
         return ("CAPACITY_DEFICIT",
-                f"本周任务共需 {demand / 60:.1f} 小时，可用 {available / 60:.1f} 小时，"
-                f"缺口 {(demand - available) / 60:.1f} 小时。")
+                f"This week needs {demand / 60:.1f} h with {available / 60:.1f} h available. "
+                f"The gap is {(demand - available) / 60:.1f} h.")
     if spec.deadline_minutes is not None and spec.deadline_minutes < 0 and \
             spec.deadline_minutes + late_window_minutes(config) < limit:
-        return ("DEADLINE_PASSED", "截止时间早于本周开始，只能在迟到窗口内补做。")
-    return ("NO_FREE_SLOT", "本周没有满足「连续时长 + 每日上限 + 固定课表」的空档。")
+        return ("DEADLINE_PASSED", "The deadline is before this week, so only slots within the late-work window qualify.")
+    return ("NO_FREE_SLOT", "No slot fits the required duration, daily limit, and fixed commitments.")
 
 
 def make_chunk(spec: TaskSpec, start: int, size: int, index: int, chunk_count: int) -> ScheduledChunk:

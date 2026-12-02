@@ -34,7 +34,7 @@ TIMEOUT = 30
 MIN_SECRET_LENGTH = 8
 TOKEN_PATTERN = re.compile(r"[0-9A-Za-z]{16,64}")
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
-SETUP_HINT = "运行 python -I tum_moodle_auto.py setup-tumonline"
+SETUP_HINT = "Run python -I tum_moodle_auto.py setup-tumonline."
 
 
 class TumOnlineError(Exception):
@@ -59,7 +59,7 @@ def validated_url(url: str, endpoints=READ_ENDPOINTS) -> str:
     endpoint = parts.path[len(API_PREFIX):] if parts.path.startswith(API_PREFIX) else ""
     if (parts.scheme != "https" or parts.hostname != TUMONLINE_HOST or parts.port not in (None, 443)
             or parts.username or parts.password or parts.fragment or endpoint not in endpoints):
-        raise TumOnlineError("拒绝了一个不在 TUMonline 只读白名单内的网址。")
+        raise TumOnlineError("The URL is outside the permitted read-only TUMonline endpoints.")
     return url
 
 
@@ -90,11 +90,11 @@ def _text(element) -> str | None:
 def parse_xml(text: str):
     """Parse a TUMonline answer; raise a safe error for its <error> documents."""
     if re.search(r"<!(?:DOCTYPE|ENTITY)", text, re.IGNORECASE):
-        raise TumOnlineError("TUMonline 返回了无法安全解析的内容。")
+        raise TumOnlineError("The TUMonline response could not be parsed safely.")
     try:
         root = ET.fromstring(text.encode("utf-8") if isinstance(text, str) else text)
     except ET.ParseError:
-        raise TumOnlineError("TUMonline 返回的不是可识别的 XML（接口可能改版）。") from None
+        raise TumOnlineError("TUMonline returned an unexpected response format.") from None
     if root.tag == "error":
         raise error_from_message(_text(root.find("message")) or "")
     return root
@@ -124,7 +124,7 @@ def parse_confirmed(root) -> bool:
     node = root if root.tag == "confirmed" else root.find("confirmed")
     value = (_text(node) or "").lower()
     if value not in ("true", "false"):
-        raise TumOnlineError("TUMonline 返回了无法识别的令牌状态。")
+        raise TumOnlineError("TUMonline returned an unrecognized token status.")
     return value == "true"
 
 
@@ -132,7 +132,7 @@ def parse_token(root) -> str:
     node = root if root.tag == "token" else root.find("token")
     token = _text(node) or ""
     if not TOKEN_PATTERN.fullmatch(token):
-        raise TumOnlineError("TUMonline 没有返回可用的令牌。")
+        raise TumOnlineError("TUMonline did not return a usable token.")
     return token
 
 
@@ -261,7 +261,7 @@ class TumOnline:
         if self._token is None:
             token = self._get_token()
             if not token:
-                raise NoToken(f"还没有 TUMonline 令牌。{SETUP_HINT}")
+                raise NoToken(f"TUMonline needs a token. {SETUP_HINT}")
             self._token = token
         return self._token
 
@@ -273,17 +273,17 @@ class TumOnline:
         try:
             response = self.session.get(url, timeout=TIMEOUT, stream=True)
         except requests.RequestException as exc:
-            raise TumOnlineError(f"连不上 TUMonline（{type(exc).__name__}）。") from None
+            raise TumOnlineError(f"Could not connect to TUMonline ({type(exc).__name__}).") from None
         try:
             if response.is_redirect or 300 <= response.status_code < 400:
-                raise TumOnlineError("TUMonline 把请求转到了别处，已停止。")
+                raise TumOnlineError("TUMonline redirected the request. The connection was stopped.")
             if response.status_code != 200:
-                raise TumOnlineError(f"TUMonline 返回 HTTP {response.status_code}。")
+                raise TumOnlineError(f"TUMonline returned HTTP {response.status_code}.")
             chunks, size = [], 0
             for chunk in response.iter_content(65536):
                 size += len(chunk)
                 if size > MAX_RESPONSE_BYTES:
-                    raise TumOnlineError("TUMonline 返回的内容过大，已停止。")
+                    raise TumOnlineError("The TUMonline response exceeded the size limit.")
                 chunks.append(chunk)
         finally:
             response.close()
@@ -292,7 +292,7 @@ class TumOnline:
     def request_token(self, username: str, name: str = TOKEN_NAME) -> str:
         """Side effect: TUMonline creates an inactive token and e-mails the user. Setup only."""
         if not re.fullmatch(r"[a-z]{2}\d{2}[a-z]{3}", username or ""):
-            raise TumOnlineError("凭据管理器里的 TUM ID 格式不对（应形如 ab12cde）。")
+            raise TumOnlineError("The saved TUM ID has the wrong format. Use a value such as ab12cde.")
         previous = self.session.allowed_endpoints
         self.session.allowed_endpoints = frozenset({TOKEN_REQUEST})
         try:

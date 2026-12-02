@@ -441,8 +441,8 @@ class ReviewPlanTest(unittest.TestCase):
         self.assertEqual(weights["weak"], 1.0)
         self.assertEqual(weights["x"], 0.2)
         for item in self.plan:
-            self.assertIn("掌握度", item.reason)
-            self.assertIn("分钟", item.reason)
+            self.assertIn("Mastery", item.reason)
+            self.assertIn(" min", item.reason)
 
     def test_budget_allows_at_most_eight_topics(self):
         many = make_profile({"c": [
@@ -474,7 +474,7 @@ class ReviewPlanTest(unittest.TestCase):
         unknown["courses"][0]["topics"][0]["last_practiced_at"] = None
         plan = review_plan(unknown, budget_minutes=60, config=self.config, now=NOW)
         self.assertEqual(len(plan), 1)
-        self.assertIn("未知", plan[0].reason)
+        self.assertIn("unknown", plan[0].reason)
         # 考试权重为 0 的课程不需要复习预算。
         ignored = review_plan(self.profile, exam_weights={"c1": 0.0, "c2": 0.0},
                               budget_minutes=60, config=self.config, now=NOW)
