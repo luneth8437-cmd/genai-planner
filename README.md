@@ -10,7 +10,11 @@ A separate **Course Planner** interface lays out your whole master's programme a
 Unofficial project, not affiliated with TUM or the Moodle, Artemis and TUMonline developers. It only sees what your
 own account can already see.
 
-![Course board: exam dates, slides and exercises per course, with possibly missing dates on the right](docs/screenshots/course-board.png)
+## Quick demo
+
+[![The Study Helper opens a course concept, records a self-assessment, and finds the matching passage on page 3 of the source PDF](docs/screenshots/readme-demo.gif)](docs/screenshots/readme-demo.gif)
+
+Practise a concept from the Course Board, then find its source passage in Materials Search. The demo uses fictional course data. [Run the offline demo locally.](#development)
 
 ## Two interfaces
 
