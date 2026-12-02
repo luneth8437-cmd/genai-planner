@@ -111,7 +111,7 @@ def _review_tasks(allocations, tasks: list[CanonicalTask], today) -> list[Canoni
             review_due = (deadline - timedelta(days=1)).replace(hour=23, minute=59)
         # ReviewAllocation 里 1 = 最该复习；核心排程器里 5 = 最高优先级，这里换算。
         result.append(CanonicalTask(
-            task_id=task_id, title=f"复习：{row.title}", course_key=row.course_key,
+            task_id=task_id, title=f"Review {row.title}", course_key=row.course_key,
             course=exam.course if exam else None, task_type="review",
             due_at=review_due.isoformat(timespec="minutes") if review_due else None,
             due_date=review_due.date().isoformat() if review_due else None,
@@ -165,17 +165,17 @@ class PlannerPipeline:
             try:
                 observations = legacy.legacy_observations(self.planner_dir, map_path=self.map_path)
             except Exception as exc:
-                warnings.append(f"检查记录读取失败（{type(exc).__name__}），本次使用演示数据。")
+                warnings.append(f"Could not read the check records ({type(exc).__name__}). Showing demo data.")
             try:
                 commitments = legacy.read_timetable(self.planner_dir, week_start=week)
             except Exception as exc:
-                warnings.append(f"安排基线读取失败（{type(exc).__name__}）。")
+                warnings.append(f"Could not read the baseline timetable ({type(exc).__name__}).")
             try:
                 events = legacy.progress_events(self.planner_dir)
             except Exception as exc:
-                warnings.append(f"进度记录读取失败（{type(exc).__name__}）。")
+                warnings.append(f"Could not read the progress records ({type(exc).__name__}).")
         else:
-            warnings.append("没有 Planner 目录，本次使用演示数据。")
+            warnings.append("The Planner folder is missing. Showing demo data.")
         return {"observations": observations, "commitments": commitments,
                 "events": events, "warnings": warnings}
 
@@ -200,7 +200,7 @@ class PlannerPipeline:
             if not data["observations"] and mode == "auto" and self.config.demo_when_empty:
                 demo = True
                 data = demo_data(week_start=week, now=now)
-                warnings.append("没有可用的真实检查记录，本次用演示场景展示闭环。")
+                warnings.append("No check records found. Showing a sample weekly schedule.")
 
         observations = data.get("observations") or []
         commitments = list(data.get("commitments") or [])
@@ -245,13 +245,13 @@ class PlannerPipeline:
             "blocking": report["summary"]["blocking"],
             "warnings": report["summary"]["warning"],
             "review": report["summary"]["review"],
-            "headline": (f"本周排入 {task_summary['scheduled_tasks']} 项任务"
-                         f"（{task_summary['scheduled_minutes'] / 60:.1f} 小时），"
-                         f"放弃 {task_summary['dropped']} 项"
-                         + (f"，{len(held)} 项待人工确认" if held else "")
-                         + f"；发现 {report['summary']['blocking']} 个阻断冲突、"
-                         f"{report['summary']['warning']} 个提醒、"
-                         f"{report['summary']['review']} 项待确认。"),
+            "headline": (f"Scheduled {task_summary['scheduled_tasks']} tasks"
+                         f" ({task_summary['scheduled_minutes'] / 60:.1f} h), "
+                         f"{task_summary['dropped']} unscheduled"
+                         + (f", {len(held)} awaiting confirmation" if held else "")
+                         + f". {report['summary']['blocking']} blocking, "
+                         f"{report['summary']['warning']} warnings, "
+                         f"{report['summary']['review']} to review."),
         }
         return {
             "version": 1, "mode": "demo" if demo else "live",

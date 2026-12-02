@@ -87,7 +87,7 @@ def _day(text, what="日期") -> Date:
     try:
         return Date.fromisoformat(planner.valid_date(text))
     except planner.PlanError:
-        raise FocusError(f"{what}格式应为 YYYY-MM-DD。") from None
+        raise FocusError(f"{what} must use YYYY-MM-DD.") from None
 
 
 # ---------------------------------------------------------------- file
@@ -105,11 +105,11 @@ def load(root) -> dict:
     except FileNotFoundError:
         return _empty()
     except (OSError, UnicodeDecodeError, ValueError):
-        raise FocusError("专注记录无法读取或已损坏，已停止写入以免覆盖。")
+        raise FocusError("Could not read focus history. Existing records are safe.")
     if (not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("sessions"), list)
             or not isinstance(data.get("settings", {}), dict)
             or not isinstance(data.get("active"), (dict, type(None)))):
-        raise FocusError("专注记录的格式不认识，已停止写入以免覆盖。")
+        raise FocusError("Unrecognized focus history format. Existing records are safe.")
     merged = _empty()
     merged.update({k: data[k] for k in ("active", "next_mode", "cycle", "last_task", "sessions") if k in data})
     for key, default in DEFAULT_SETTINGS.items():
@@ -147,10 +147,10 @@ def _text(value, limit, what):
     if value is None:
         return None
     if not isinstance(value, str):
-        raise FocusError(f"{what}必须是文字。")
+        raise FocusError(f"{what} must be text.")
     value = " ".join(value.split())
     if len(value) > limit:
-        raise FocusError(f"{what}太长（最多 {limit} 个字）。")
+        raise FocusError(f"{what} must be at most {limit} characters.")
     return value or None
 
 
@@ -159,17 +159,17 @@ def clean_task(task) -> dict:
     if task is None:
         return {}
     if not isinstance(task, dict):
-        raise FocusError("任务格式不对。")
-    clean = {"course": _text(task.get("course"), 80, "课程名"), "title": _text(task.get("title"), 120, "任务名")}
+        raise FocusError("Invalid task format.")
+    clean = {"course": _text(task.get("course"), 80, "Course name"), "title": _text(task.get("title"), 120, "Task title")}
     key = task.get("course_key")
     if key not in (None, ""):
         if not isinstance(key, str) or not _KEY.match(key):
-            raise FocusError("课程编号无效。")
+            raise FocusError("Invalid course code.")
         clean["course_key"] = key
     if task.get("plan_date") or task.get("plan_task"):
         clean["plan_date"] = _day(task.get("plan_date"), "计划日期").isoformat()
         if not isinstance(task.get("plan_task"), str) or not planner._TASK_ID.match(task["plan_task"]):
-            raise FocusError("计划任务编号无效。")
+            raise FocusError("Invalid plan task ID.")
         clean["plan_task"] = task["plan_task"]
     return {k: v for k, v in clean.items() if v is not None}
 
@@ -195,7 +195,7 @@ def _valid_session(session):
                  "focus_seconds": seconds, "planned_seconds": planned,
                  "completed": session.get("completed") is True and session["kind"] != "manual",
                  "task": clean_task(session.get("task"))}
-        note = _text(session.get("note"), 500, "备注")
+        note = _text(session.get("note"), 500, "Note")
         if reason:
             clean["reason"] = reason
         if note:
@@ -342,14 +342,14 @@ def state(root, *, now=None, tz=None) -> dict:
 
 def start(root, mode, task=None, minutes=None, *, now=None, tz=None) -> dict:
     if mode not in MODES:
-        raise FocusError("模式只能是专注、正计时、短休息或长休息。")
+        raise FocusError("Choose focus, stopwatch, short break, or long break mode.")
     task = clean_task(task)
     if minutes is not None and (type(minutes) is not int or not 1 <= minutes <= 180):
-        raise FocusError("时长必须是 1 到 180 之间的整数分钟。")
+        raise FocusError("Enter a whole number from 1 to 180 minutes.")
 
     def work(data, now):
         if data["active"]:
-            raise FocusError("已经有一个计时在进行，请先结束它。")
+            raise FocusError("End the current timer before starting another.")
         planned = None if mode == "stopwatch" else (minutes or data["settings"][mode + "_minutes"]) * 60
         data["active"] = _new_active(mode, planned, now, task)
         if mode in ("focus", "stopwatch"):
@@ -359,7 +359,7 @@ def start(root, mode, task=None, minutes=None, *, now=None, tz=None) -> dict:
 
 def _need_active(data):
     if not data["active"]:
-        raise FocusError("现在没有进行中的计时（可能刚好结束了）。")
+        raise FocusError("No timer is running.")
     return data["active"]
 
 
@@ -382,7 +382,7 @@ def resume(root, *, now=None, tz=None) -> dict:
 def stop(root, reason=None, *, save=True, now=None, tz=None) -> dict:
     """End the timer now. Focus time is kept (save=False throws it away); breaks just end."""
     if reason is not None and reason not in REASONS:
-        raise FocusError("中断原因无效。")
+        raise FocusError("Invalid reason for ending early.")
 
     def work(data, now):
         active = _need_active(data)
@@ -413,17 +413,17 @@ def set_task(root, task, *, now=None, tz=None) -> dict:
 
 def update_settings(root, changes, *, now=None, tz=None) -> dict:
     if not isinstance(changes, dict) or not changes:
-        raise FocusError("没有要修改的设置。")
+        raise FocusError("No settings to change.")
     for key, value in changes.items():
         if key not in DEFAULT_SETTINGS:
-            raise FocusError(f"未知设置：{key}")
+            raise FocusError(f"Unknown setting {key}.")
         if isinstance(DEFAULT_SETTINGS[key], bool):
             if type(value) is not bool:
-                raise FocusError("开关设置只能是 true 或 false。")
+                raise FocusError("Toggle settings must be true or false.")
         else:
             low, high = INT_LIMITS[key]
             if type(value) is not int or not low <= value <= high:
-                raise FocusError(f"{key} 必须是 {low} 到 {high} 之间的整数。")
+                raise FocusError(f"{key} must be a whole number from {low} to {high}.")
 
     def work(data, now):
         data["settings"].update(changes)
@@ -453,20 +453,20 @@ def add_manual(root, start_local, minutes, task=None, note=None, *, now=None, tz
     try:
         start = datetime.fromisoformat(start_local)
     except (TypeError, ValueError):
-        raise FocusError("开始时间格式应为 YYYY-MM-DDTHH:MM。") from None
+        raise FocusError("Start time must use YYYY-MM-DDTHH:MM.") from None
     if start.tzinfo is None:
         start = start.replace(tzinfo=tz) if tz else start.astimezone()
     start = start.astimezone(timezone.utc)
     if type(minutes) is not int or not 1 <= minutes <= 720:
-        raise FocusError("时长必须是 1 到 720 之间的整数分钟。")
+        raise FocusError("Enter a whole number from 1 to 720 minutes.")
     end = start + timedelta(minutes=minutes)
-    task, note = clean_task(task), _text(note, 500, "备注")
+    task, note = clean_task(task), _text(note, 500, "Note")
 
     def work(data, now):
         if end > now + timedelta(minutes=1):
-            raise FocusError("不能补录还没到的时间。")
+            raise FocusError("Choose a time in the past.")
         if _overlaps(_sessions(data), start, end):
-            raise FocusError("这段时间和已有的专注记录重叠了，请换个时间。")
+            raise FocusError("This time overlaps an existing session. Choose another time.")
         session = {"id": uuid4().hex[:16], "kind": "manual", "start": _iso(start), "end": _iso(end),
                    "segments": [[_iso(start), _iso(end)]], "focus_seconds": minutes * 60,
                    "planned_seconds": None, "completed": False, "task": task}
@@ -481,30 +481,30 @@ def _find(data, session_id):
     for session in data["sessions"]:
         if isinstance(session, dict) and session.get("id") == session_id:
             return session
-    raise FocusError("找不到这条记录（可能已经删除）。")
+    raise FocusError("Could not find this session. It may have been deleted.")
 
 
 def edit(root, session_id, changes, *, now=None, tz=None) -> dict:
     """Task, note and interruption reason only: recorded times stay what the clock measured."""
     if not isinstance(changes, dict):
-        raise FocusError("修改内容格式不对。")
+        raise FocusError("Invalid session changes.")
     unknown = set(changes) - {"task", "note", "reason"}
     if unknown:
-        raise FocusError("记录的时间不能修改；需要的话请删除后补录。")
+        raise FocusError("To change the time, delete this session and add a new one.")
     clean = {}
     if "task" in changes:
         clean["task"] = clean_task(changes["task"])
     if "note" in changes:
-        clean["note"] = _text(changes["note"], 500, "备注")
+        clean["note"] = _text(changes["note"], 500, "Note")
     if "reason" in changes:
         if changes["reason"] is not None and changes["reason"] not in REASONS:
-            raise FocusError("中断原因无效。")
+            raise FocusError("Invalid reason for ending early.")
         clean["reason"] = changes["reason"]
 
     def work(data, now):
         session = _find(data, session_id)
         if clean.get("reason") and (session.get("kind") != "pomodoro" or session.get("completed")):
-            raise FocusError("只有提前结束的番茄钟才有中断原因。")
+            raise FocusError("Only sessions ended early support an interruption reason.")
         for key, value in clean.items():
             if value is None:
                 session.pop(key, None)
@@ -529,7 +529,7 @@ def export(root) -> dict:
 def import_records(root, payload, *, now=None, tz=None) -> dict:
     """Merge a backup: new records are added, records already here (same id or overlapping) are skipped."""
     if not isinstance(payload, dict) or payload.get("version") != 1 or not isinstance(payload.get("sessions"), list):
-        raise FocusError("这不是小助理导出的专注记录备份。")
+        raise FocusError("Choose a focus history backup exported by the Study Helper.")
 
     def work(data, now):
         added = skipped = invalid = 0
@@ -574,11 +574,11 @@ def _range(period, anchor: Date, start, end):
         return low, (low + timedelta(days=32)).replace(day=1) - timedelta(days=1)
     if period == "year":
         return anchor.replace(month=1, day=1), anchor.replace(month=12, day=31)
-    low, high = _day(start, "开始日期"), _day(end, "结束日期")
+    low, high = _day(start, "Start date"), _day(end, "End date")
     if high < low:
-        raise FocusError("结束日期不能早于开始日期。")
+        raise FocusError("The end date must be on or after the start date.")
     if (high - low).days > 731:
-        raise FocusError("自定义范围最多两年。")
+        raise FocusError("Select a date range of up to two years.")
     return low, high
 
 
@@ -607,7 +607,7 @@ def _streaks(days: set, today: Date):
 def compute_stats(data, period="week", anchor=None, start=None, end=None, *, now=None, tz=None) -> dict:
     """Everything the statistics page draws, for one period; a pure function of the records."""
     if period not in PERIODS:
-        raise FocusError("统计范围只能是日、周、月、年或自定义。")
+        raise FocusError("Select Day, Week, Month, Year, or Custom.")
     now = _utc(now)
     today = _local(now, tz).date()
     anchor = _day(anchor) if anchor else today
@@ -727,12 +727,12 @@ def history(root, start=None, end=None, course=None, query=None, *, now=None, tz
     """Records whose focus started in [start, end] (default: the last 30 days), newest first."""
     now = _utc(now)
     today = _local(now, tz).date()
-    high = _day(end, "结束日期") if end else today
-    low = _day(start, "开始日期") if start else high - timedelta(days=29)
+    high = _day(end, "End date") if end else today
+    low = _day(start, "Start date") if start else high - timedelta(days=29)
     if high < low:
-        raise FocusError("结束日期不能早于开始日期。")
+        raise FocusError("The end date must be on or after the start date.")
     if course is not None and not _KEY.match(course):
-        raise FocusError("课程编号无效。")
+        raise FocusError("Invalid course code.")
     words = (query or "").strip().lower()
     with _locked(root):
         data = load(root)

@@ -27,17 +27,17 @@ from ..core.timeutil import digest, local_naive
 from . import source as source_rules
 
 NORMALIZATION_CODES = {
-    "E_N_DUE_CONFLICT": "同一任务的截止时间在不同来源里不一致",
-    "E_N_COURSE_CONFLICT": "来源对课程归属的判断不一致",
-    "E_N_TYPE_CONFLICT": "来源对任务类型的判断不一致",
-    "E_N_NUMBER_CONFLICT": "来源对题号的判断不一致",
-    "E_N_MISSING_COURSE": "任务没有课程归属",
-    "E_N_MISSING_DUE": "任务没有截止时间",
-    "E_N_DATE_AMBIGUOUS": "日期写法有歧义或需要推断年份",
-    "E_N_DATE_PRECISION": "截止时间只有日期、没有具体时刻",
-    "E_N_LOW_CONFIDENCE": "合并后的置信度低于人工确认门槛",
-    "E_N_SOURCE_MISMATCH": "同一来源的标题/编号前后不一致",
-    "E_N_TASK_TYPE_UNKNOWN": "无法判断任务类型",
+    "E_N_DUE_CONFLICT": "Sources disagree on the deadline.",
+    "E_N_COURSE_CONFLICT": "Sources disagree on the course.",
+    "E_N_TYPE_CONFLICT": "Sources disagree on the task type.",
+    "E_N_NUMBER_CONFLICT": "Sources disagree on the exercise number.",
+    "E_N_MISSING_COURSE": "Course unknown.",
+    "E_N_MISSING_DUE": "No deadline.",
+    "E_N_DATE_AMBIGUOUS": "The date is ambiguous or has an inferred year.",
+    "E_N_DATE_PRECISION": "The deadline has a date only.",
+    "E_N_LOW_CONFIDENCE": "Confidence is below the review threshold.",
+    "E_N_SOURCE_MISMATCH": "The source gives different titles or IDs.",
+    "E_N_TASK_TYPE_UNKNOWN": "Task type unknown.",
 }
 
 _REVIEW_ISSUES = {
@@ -212,21 +212,21 @@ def _issue(code: str, field: str | None, detail: str, *, review: bool | None = N
 
 def _observation_issues(observation: Observation) -> list[dict]:
     issues = []
-    labels = {"ambiguous_date": "日期有歧义", "year_inferred": "年份是推断的",
-              "unrecognized_date": "日期无法识别", "invalid_date": "日期非法",
-              "ambiguous_local_time": "本地时间有歧义", "nonexistent_local_time": "本地时间不存在"}
+    labels = {"ambiguous_date": "the date is ambiguous", "year_inferred": "the year was inferred",
+              "unrecognized_date": "the date was not recognized", "invalid_date": "the date is invalid",
+              "ambiguous_local_time": "the local time is ambiguous", "nonexistent_local_time": "the local time does not exist"}
     for field, reason in (observation.issues or {}).items():
         if field == "due":
             issues.append(_issue("E_N_DATE_AMBIGUOUS", "due",
-                                 f"{observation.source} 的截止时间{labels.get(reason, reason)}。",
+                                 f"Deadline from {observation.source} · {labels.get(reason, reason)}.",
                                  review=True, sources=[observation.source]))
         elif field == "course":
             issues.append(_issue("E_N_COURSE_CONFLICT", "course",
-                                 f"{observation.source} 的课程归属无法唯一确定（{reason}）。",
+                                 f"Could not match {observation.source} to one course ({reason}).",
                                  review=True, sources=[observation.source]))
         elif field == "task_type":
             issues.append(_issue("E_N_TASK_TYPE_UNKNOWN", "task_type",
-                                 f"{observation.source} 无法判断任务类型。",
+                                 f"Could not infer a task type from {observation.source}.",
                                  review=True, sources=[observation.source]))
     return issues
 
@@ -245,7 +245,7 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
     field_choice: dict[str, dict] = {}
 
     # 标题：最可信来源的写法；同样可信时 ordered 已按标题长度从长到短排序
-    best_title = ordered[0].observation.title.strip() or "未命名任务"
+    best_title = ordered[0].observation.title.strip() or "Untitled task"
 
     # 课程 / 类型 / 题号：以最可信来源为准，冲突时进入人工确认
     course_candidates = [feature for feature in ordered if feature.course]
@@ -273,7 +273,7 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
         if conflicts:
             issues.append(_issue(
                 "E_N_COURSE_CONFLICT", "course",
-                "同一任务被归到不同课程：" + "、".join(sorted({feature.course for feature in conflicts})),
+                "This task was matched to different courses · " + ", ".join(sorted({feature.course for feature in conflicts})),
                 review=True, sources=[feature.observation.source for feature in conflicts],
                 values=[chosen.course] + sorted({feature.course for feature in conflicts})))
         if course_key is None and course_name is None:
@@ -293,7 +293,7 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
     if type_conflicts:
         issues.append(_issue(
             "E_N_TYPE_CONFLICT", "task_type",
-            "同一任务被标成不同类型：" + "、".join(sorted({feature.kind for feature in type_conflicts})),
+            "This task was assigned different types · " + ", ".join(sorted({feature.kind for feature in type_conflicts})),
             review=True, sources=[feature.observation.source for feature in type_conflicts],
             values=[kind] + sorted({feature.kind for feature in type_conflicts})))
 
@@ -308,7 +308,7 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
                                 if feature.number != chosen_number.number})
         if other_numbers:
             issues.append(_issue("E_N_NUMBER_CONFLICT", "task_number",
-                                 f"题号有不同写法：{chosen_number.number} / " + "、".join(map(str, other_numbers)),
+                                 f"Different exercise numbers · {chosen_number.number} / " + ", ".join(map(str, other_numbers)),
                                  review=True, values=[chosen_number.number] + other_numbers,
                                  sources=[feature.observation.source for feature in number_candidates]))
 
@@ -358,20 +358,20 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
                     unresolved_due_review or trust >= source_rules.effective_trust(chosen.observation, config) - 0.08)
                 issues.append(_issue(
                     "E_N_DUE_CONFLICT", "due",
-                    f"截止时间不一致：{chosen.observation.source} 是 {_due_view(chosen.observation)}，"
-                    f"{feature.observation.source} 是 {_due_view(feature.observation)}。",
+                    f"Conflicting deadlines · {chosen.observation.source} gives {_due_view(chosen.observation)}, "
+                    f"{feature.observation.source} gives {_due_view(feature.observation)}.",
                     review=needs_review,
                     values=[_due_view(chosen.observation), _due_view(feature.observation)],
                     sources=[chosen.observation.source, feature.observation.source]))
     else:
-        issues.append(_issue("E_N_MISSING_DUE", "due", "所有来源都没有给出截止时间。",
+        issues.append(_issue("E_N_MISSING_DUE", "due", "None of the sources gives a deadline.",
                              review=kind in ("assignment", "exercise", "quiz", "exam", "project")))
 
     if unresolved_due_review and not any(issue["code"] == "E_N_DUE_CONFLICT" for issue in issues):
-        issues.append(_issue("E_N_DUE_CONFLICT", "due", "请在归一化确认中选择采用的截止时间。", review=True))
+        issues.append(_issue("E_N_DUE_CONFLICT", "due", "Choose the deadline in Date Review.", review=True))
 
     if not course_key and not course_name:
-        issues.append(_issue("E_N_MISSING_COURSE", "course", "所有来源都无法确定课程归属。", review=True))
+        issues.append(_issue("E_N_MISSING_COURSE", "course", "The course could not be determined from the sources.", review=True))
 
     # 完成 / 取消：任一可信来源说取消就取消；说完成则完成
     cancelled = _truth_from_sources(observations, "cancelled", config)
@@ -382,7 +382,7 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
     for feature in ordered:
         if feature.observation.due_precision == "date" and (feature.observation.due_date or feature.observation.due_at):
             issues.append(_issue("E_N_DATE_PRECISION", "due",
-                                 f"{feature.observation.source} 只有日期没有具体时刻。",
+                                 f"{feature.observation.source} gives a date without a time.",
                                  review=False, sources=[feature.observation.source]))
             break
 
@@ -397,7 +397,7 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
         names = {normalize_text(feature.observation.title) for feature in group}
         if len(names) > 1 and len(group) > 1 and platform in ("moodle", "artemis"):
             issues.append(_issue("E_N_SOURCE_MISMATCH", "title",
-                                 f"{platform} 的同一任务有多个标题，可能是页面改过。",
+                                 f"The same task has multiple titles on {platform}. The page may have changed.",
                                  review=False, sources=[f"{platform}:*"]))
 
     # 置信度：取最可信证据，按独立来源数小幅加成
@@ -412,7 +412,7 @@ def _merge(cluster: list[_Feature], config: NormalizationConfig, now: datetime |
     requires_review = bool(review_issues) or confidence < config.confidence_floor
     if requires_review and not review_issues:
         issues.append(_issue("E_N_LOW_CONFIDENCE", None,
-                             f"合并后置信度 {confidence:.2f} 低于 {config.confidence_floor:.2f}。",
+                             f"The merged confidence of {confidence:.2f} is below {config.confidence_floor:.2f}.",
                              review=True, sources=sorted(platforms)))
 
     title = best_title

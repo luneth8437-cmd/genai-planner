@@ -292,6 +292,10 @@ Get-ChildItem tests\test_*.py | ForEach-Object { .\.venv\Scripts\python.exe -I -
 Issues and pull requests are welcome. Before submitting, make sure the fixtures (`tests/fixtures/`) contain no
 personal information, cookies or `sesskey`.
 
+For a presentation with fictional English data, run `python -I -B tests/preview_offline.py --today-plan`
+from the project environment and open the URL it prints. Build the Semester Planner once if you intend to
+show that page. Changes made in the preview are stored in a temporary directory.
+
 ## Releasing
 
 From the repository root, run the following command after committing the changes to release. Install Git, Python and a Node.js version supported by Vite on the build machine.

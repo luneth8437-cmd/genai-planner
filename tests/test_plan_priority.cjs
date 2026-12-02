@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
 const context = vm.createContext({ Intl, Date });
+vm.runInContext(source.slice(source.indexOf('const SHORT_DATE'), source.indexOf('function dayLabel(')), context);
 vm.runInContext(source.slice(source.indexOf('function isoDate('), source.indexOf('function planDayLabel(')), context);
 vm.runInContext(source.slice(source.indexOf('function planPriority('), source.indexOf('function planPage(')), context);
 const tasks = [

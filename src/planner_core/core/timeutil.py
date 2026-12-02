@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 MINUTES_PER_DAY = 24 * 60
 DAYS_PER_WEEK = 7
-WEEKDAY_LABELS = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+WEEKDAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 WEEKDAY_SHORT = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 CLOCK_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")

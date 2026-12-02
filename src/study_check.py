@@ -368,7 +368,7 @@ def _date_confirmations(path, *, field='date'):
     except FileNotFoundError:
         return {}
     except (ValueError, OSError, TypeError, planner.PlanError):
-        raise DateConfirmationError('日期确认文件无法读取，已有确认记录已保留。') from None
+        raise DateConfirmationError('Could not read date confirmations. Existing records are safe.') from None
 
 
 def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
@@ -383,7 +383,7 @@ def normalized_tasks(root, *, map_path=None, payload=None, rules=None):
         review_id = _date_review_id(item)
         saved = choices.get(review_id)
         if saved and saved['date'] not in candidates:
-            raise DateConfirmationError('已保存的日期不在当前候选中，请核对日期确认文件。')
+            raise DateConfirmationError('The saved date is no longer a candidate. Review the date confirmations file.')
         item['date_review'] = {'id': review_id, 'candidates': candidates,
                                'confirmation': saved, 'reason': due['issue']}
         if saved:
@@ -438,7 +438,7 @@ def _attach_source_date_reviews(items, choices):
         review_id = digest([identity, sorted(evidence)])
         saved = choices.get(review_id)
         if saved and saved['candidate_id'] not in candidates:
-            raise DateConfirmationError('已保存的采用时间不在当前候选中。')
+            raise DateConfirmationError('The saved deadline is no longer a candidate.')
         options = sorted(candidates.values(), key=lambda c: (c['date'], c['at'] or ''))
         review = {'id': review_id, 'candidates': options,
                   'confirmation': dict(saved, date=candidates[saved['candidate_id']]['date'],
@@ -452,23 +452,23 @@ def confirm_source_date(root, review_id, candidate_id, revision, *, map_path=Non
     """Confirm which deadline a group of observations should use, without rewriting the sources."""
     if (not isinstance(review_id, str) or not re.fullmatch(r'[a-f0-9]{24}', review_id)
             or not isinstance(candidate_id, str) or type(revision) is not int or revision < 0):
-        raise DateConfirmationError('截止时间核对编号或版本无效。')
+        raise DateConfirmationError('Invalid deadline review ID or revision.')
     path = Path(root) / SOURCE_DATE_CONFIRMATIONS
     with directory_lock(path):
         result = normalized_tasks(root, map_path=map_path)
         review = next((item['source_date_review'] for item in result['items']
                        if item.get('source_date_review', {}).get('id') == review_id), None)
         if review is None:
-            raise DateConfirmationError('来源记录可能已变更，请刷新后重新核对。')
+            raise DateConfirmationError('The source records may have changed. Refresh and review the deadline again.')
         candidate = next((item for item in review['candidates'] if item['id'] == candidate_id), None)
         if candidate is None:
-            raise DateConfirmationError('请选择该组来源中的一个候选截止时间。')
+            raise DateConfirmationError('Select a candidate deadline from this set of sources.')
         previous = review['confirmation']
         if previous and previous['candidate_id'] == candidate_id:
             return previous
         current = previous['revision'] if previous else 0
         if revision != current:
-            raise DateConfirmationError('采用时间已变更，请刷新后再修改。')
+            raise DateConfirmationError('The confirmed deadline has changed. Refresh before editing.')
         saved = {'candidate_id': candidate_id, 'revision': current + 1, 'confirmed_at': stamp()}
         choices = _date_confirmations(path, field='candidate_id')
         choices[review_id] = saved
@@ -509,22 +509,22 @@ def confirm_normalized_date(root, review_id, date, revision, *, map_path=None, p
     """Save or revise an explicit choice for a source date."""
     if (not isinstance(review_id, str) or not re.fullmatch(r'[a-f0-9]{24}', review_id)
             or type(revision) is not int or revision < 0):
-        raise DateConfirmationError('日期核对编号或版本无效。')
+        raise DateConfirmationError('Invalid date review ID or revision.')
     path = Path(root) / DATE_CONFIRMATIONS
     with directory_lock(path):
         result = normalized_tasks(root, map_path=map_path, payload=payload, rules=rules)
         review = next((item['date_review'] for item in result['items']
                        if item.get('date_review', {}).get('id') == review_id), None)
         if review is None:
-            raise DateConfirmationError('找不到该日期记录，可能是原始信息已变更，请重新加载。')
+            raise DateConfirmationError('This date is no longer in the review list. Reload the page.')
         if date not in review['candidates']:
-            raise DateConfirmationError('请选择原始日期的一个候选解释。')
+            raise DateConfirmationError('Select a candidate interpretation of the original date.')
         previous = review['confirmation']
         current_revision = previous['revision'] if previous else 0
         if previous and previous['date'] == date:
             return previous
         if revision != current_revision:
-            raise DateConfirmationError('确认结果已变更，请重新加载后再修改。')
+            raise DateConfirmationError('The date confirmation has changed. Reload before editing.')
         new = {'date': date, 'revision': current_revision + 1, 'confirmed_at': stamp()}
         choices = _date_confirmations(path)
         choices[review_id] = new

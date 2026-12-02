@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import planner
 
 MODES = ("walk", "bike")
-MODE_LABELS = {"walk": "步行", "bike": "骑车"}
+MODE_LABELS = {"walk": "Walk", "bike": "Bike"}
 COMMUTE_FILE = "通勤时间.json"
 MAX_MINUTES = 240
 DEFAULT_FALLBACK = 20
@@ -51,7 +51,7 @@ def _safe(data):
 def _minutes(value, what, lo=0, hi=MAX_MINUTES):
     if (isinstance(value, bool) or not isinstance(value, (int, float))
             or int(value) != value or not lo <= value <= hi):
-        raise CommuteError(f"{what} 需要 {lo}..{hi} 的整数分钟。")
+        raise CommuteError(f"{what} must be a whole number of minutes from {lo} to {hi}.")
     return int(value)
 
 
@@ -59,11 +59,11 @@ def _date(value, what):
     if value is None:
         return None
     if not isinstance(value, str) or not _DATE.fullmatch(value):
-        raise CommuteError(f"{what} 需要 YYYY-MM-DD。")
+        raise CommuteError(f"{what} must use YYYY-MM-DD.")
     try:
         date.fromisoformat(value)
     except ValueError as exc:
-        raise CommuteError(f"{what} 不是真实日期。") from exc
+        raise CommuteError(f"{what} is not a valid date.") from exc
     return value
 
 
@@ -79,41 +79,41 @@ def legacy_table(buffer_minutes):
 def normalize(data):
     """校验并把原始 JSON 归一成内部表；任何可疑内容直接拒绝。"""
     if not isinstance(data, dict):
-        raise CommuteError("通勤参考表必须是对象。")
+        raise CommuteError("The travel-time table must be an object.")
     _safe(data)
     locations, matrix = data.get("locations"), data.get("matrix")
     if not isinstance(locations, dict) or not isinstance(matrix, dict):
-        raise CommuteError(f"{COMMUTE_FILE} 需要 locations 和 matrix。")
+        raise CommuteError(f"{COMMUTE_FILE} must include locations and matrix.")
     if not locations:
-        raise CommuteError("locations 至少要有一个地点。")
+        raise CommuteError("locations must contain at least one place.")
     aliases = data.get("aliases") or {}
     if not isinstance(aliases, dict):
-        raise CommuteError("aliases 必须是对象。")
+        raise CommuteError("aliases must be an object.")
     fallback = _minutes(data.get("fallback_minutes", DEFAULT_FALLBACK),
                         "fallback_minutes", 1)
     buffer = _minutes(data.get("safety_buffer_minutes", DEFAULT_BUFFER),
                       "safety_buffer_minutes", 0, 60)
     mode = data.get("default_mode", "walk")
     if mode not in MODES:
-        raise CommuteError("default_mode 只能是 walk 或 bike。")
+        raise CommuteError("default_mode must be walk or bike.")
     measured_at = _date(data.get("measured_at"), "measured_at")
     norm_locations = {}
     for key, value in locations.items():
         if not isinstance(key, str) or not key.strip() or "|" in key:
-            raise CommuteError("地点名不能为空，也不能含 | 。")
+            raise CommuteError("Enter a place name without the | character.")
         norm_locations[key] = dict(value) if isinstance(value, dict) else {"name": str(value)}
     norm_aliases = {str(k): str(v) for k, v in aliases.items()}
     norm_matrix = {}
     for key, entry in matrix.items():
         if not isinstance(key, str) or key.count("|") != 1:
-            raise CommuteError("matrix 的键必须是 '地点A|地点B'。")
+            raise CommuteError("Matrix keys must use the format 'place A|place B'.")
         a, b = key.split("|")
         if a not in norm_locations or b not in norm_locations:
-            raise CommuteError(f"通勤记录 {key!r} 的地点不在 locations 中。")
+            raise CommuteError(f"A place in route {key!r} is missing from locations.")
         if a == b:
-            raise CommuteError("同一地点不需要通勤记录。")
+            raise CommuteError("A route must connect two different locations.")
         if not isinstance(entry, dict):
-            raise CommuteError("每条通勤记录必须是对象。")
+            raise CommuteError("Each travel-time entry must be an object.")
         row = {m: _minutes(entry.get(m, fallback), f"{key}.{m}") for m in MODES}
         row["source"] = str(entry.get("source") or data.get("source") or "人工测量")
         row["measured_at"] = _date(entry.get("measured_at") or measured_at, "measured_at")
@@ -131,7 +131,7 @@ def canonical(value, table):
     if value is None:
         return None
     if not isinstance(value, str):
-        raise CommuteError("地点名称必须是字符串。")
+        raise CommuteError("Place names must be strings.")
     name = value.strip()
     if not name:
         return None
@@ -167,7 +167,7 @@ def lookup(table, a, b):
 def commute_minutes(table, a, b, mode="walk"):
     """对外主函数：含安全余量的通勤分钟数；同一地点为 0。"""
     if mode not in MODES:
-        raise CommuteError(f"mode 只能是 {MODES}。")
+        raise CommuteError(f"mode must be one of {MODES}.")
     info = lookup(table, a, b)
     return 0 if info["same"] else info[mode] + info["buffer"]
 

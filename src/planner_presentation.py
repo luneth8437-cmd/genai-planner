@@ -206,9 +206,9 @@ def moodle_calendar(root, result, p, *, now=None):
         events = json.loads(source.read_text(encoding='utf-8'))
         checked = datetime.fromtimestamp(source.stat().st_mtime).astimezone()
     except (OSError, ValueError):
-        return {'error': 'Moodle 日历暂时读不到。', 'items': []}
+        return {'error': 'Could not read the Moodle calendar.', 'items': []}
     if not isinstance(events, list):
-        return {'error': 'Moodle 日历暂时读不到。', 'items': []}
+        return {'error': 'Could not read the Moodle calendar.', 'items': []}
     try:
         names = {k: v['name'] for k, v in p.sibling('study_settings').load_settings(Path(root) / '规划设定.md')['courses'].items()
                  if v.get('name')}
@@ -240,6 +240,6 @@ def moodle_calendar(root, result, p, *, now=None):
             continue
         items.append({'date': date, 'time': local.strftime('%H:%M'), 'course': names.get(key) or course,
                       'course_key': key, 'title': event['name'], 'url': url,
-                      'kind': 'quiz' if event.get('type') == 'quiz' else 'deadline', 'note': 'Moodle 日历'})
+                      'kind': 'quiz' if event.get('type') == 'quiz' else 'deadline', 'note': 'Moodle calendar'})
     items.sort(key=lambda item: (item['date'], item['time'], item['title']))
     return {'checked_at': p.berlin_now(checked).isoformat(timespec='minutes'), 'items': items} if items else None

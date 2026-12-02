@@ -153,7 +153,7 @@ class LocalOnly:
             await send(message)
 
         if not self._allowed(scope):
-            response = JSONResponse({"error": "拒绝访问：请用桌面快捷方式（或启动窗口）新打开的页面。"}, status_code=403)
+            response = JSONResponse({"error": "Access denied. Open a new page from the Study Helper launcher."}, status_code=403)
             return await response(scope, receive, send_with_headers)
         await self.app(scope, receive, send_with_headers)
 
@@ -164,7 +164,7 @@ def _open_finder(path: str):
         subprocess.run(["/usr/bin/open", "-R", path], check=True, timeout=10,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
-        raise BadRequest("无法在访达中打开这个文件夹。") from None
+        raise BadRequest("Could not open this folder in Finder.") from None
 
 
 class Api:
@@ -197,9 +197,9 @@ class Api:
         try:
             return [e.to_dict() for e in course_map.load_course_map(self.map_path)], None
         except FileNotFoundError:
-            return [], f"没有找到课程对照表：{self.map_path}"
+            return [], f"Course map not found at {self.map_path}."
         except (OSError, UnicodeDecodeError):
-            return [], "课程对照表无法读取。"
+            return [], "Could not read the course map."
 
     # -- request helpers ---------------------------------------------------
 
@@ -208,29 +208,29 @@ class Api:
         try:
             data = await request.json()
         except Exception:
-            raise BadRequest("请求内容不是有效的 JSON。")
+            raise BadRequest("The request is not valid JSON.")
         if not isinstance(data, dict):
-            raise BadRequest("请求内容必须是对象。")
+            raise BadRequest("The request must contain a JSON object.")
         return data
 
     @staticmethod
     def text(data: dict, key: str) -> str:
         value = data.get(key)
         if not isinstance(value, str) or not value.strip():
-            raise BadRequest(f"缺少参数 {key}。")
+            raise BadRequest(f"Missing parameter {key}.")
         return value.strip()
 
     @staticmethod
     def folder(data: dict, key: str = "dest_dir") -> str:
         value = Api.text(data, key)
         if not Path(value).is_absolute():
-            raise BadRequest("目标文件夹必须使用绝对路径。")
+            raise BadRequest("Enter an absolute destination path.")
         return value
 
     @staticmethod
     def confirmed(data: dict):
         if data.get("confirm") is not True:
-            raise BadRequest("这个操作会写入文件，需要先在界面里确认。")
+            raise BadRequest("Confirm this operation before writing files.")
 
     # -- endpoints -----------------------------------------------------------
 
@@ -288,7 +288,7 @@ class Api:
         import date_audit
         def work():
             try:
-                return date_audit.dismiss(self.planner_dir, [data.get("id")], "在课程清单页标为不是考核")
+                return date_audit.dismiss(self.planner_dir, [data.get("id")], "Dismissed from the Course Board")
             except date_audit.AuditError as exc:
                 raise BadRequest(str(exc))
         return await run_in_threadpool(work)
@@ -301,7 +301,7 @@ class Api:
             except study_check.DateConfirmationError as exc:
                 raise BadRequest(str(exc))
             except (OSError, ValueError, planner.PlanError):
-                raise BadRequest("无法读取日期待核对记录。")
+                raise BadRequest("Could not read the dates awaiting review.")
         return await run_in_threadpool(work)
 
     async def confirm_date(self, request: Request):
@@ -321,7 +321,7 @@ class Api:
             except (study_check.DateConfirmationError, DirectoryBusyError) as exc:
                 raise BadRequest(str(exc))
             except (OSError, ValueError, planner.PlanError):
-                raise BadRequest("日期确认无法保存。")
+                raise BadRequest("Could not save the confirmed date.")
         return await run_in_threadpool(work)
 
     async def plan(self, request: Request):
@@ -360,14 +360,14 @@ class Api:
                     if baseline and fingerprint:
                         practice['attempt_state'] = 'untouched' if baseline == fingerprint else 'attempted'
                 if not problem:
-                    practice['record_note'] = '找不到登记记录，尚无可靠检测记录。'
+                    practice['record_note'] = 'No registration or verified test result found.'
             except (OSError, ValueError, TypeError, RuntimeError):
-                task['resource_note'] = '资料或练习路径暂时无法读取。'
+                task['resource_note'] = 'The material or exercise folder is unavailable.'
         try:
             import study_materials
             result["materials_status"] = study_materials.status(self.planner_dir)
         except (OSError, ValueError):
-            result["materials_status"] = {"error": "材料索引暂时无法读取，请核对最近运行记录。"}
+            result["materials_status"] = {"error": "Could not read the materials index. Check the latest run log."}
         self.add_focus_time(result)
         if result.get('date') and isinstance(result.get('summary'), dict):
             try:
@@ -375,7 +375,7 @@ class Api:
                 recorded = focus.compute_stats(focus.load(self.planner_dir), period='day', anchor=result['date'])
                 result['summary']['recorded_focus_seconds'] = recorded['kpis']['focus_seconds']
             except (focus.FocusError, OSError, ValueError):
-                result['summary']['focus_error'] = '专注记录暂时无法读取。'
+                result['summary']['focus_error'] = 'Could not read focus history.'
         if result.get("date"):
             import study_feedback
             result["learning_feedback"] = study_feedback.summarize(self.planner_dir, result["date"])
@@ -427,7 +427,7 @@ class Api:
             return await self.focused(focus.stop, save=False)
         if action == "task":
             return await self.focused(focus.set_task, data.get("task"))
-        raise BadRequest("action 只能是 start、pause、resume、stop、discard 或 task。")
+        raise BadRequest("action must be start, pause, resume, stop, discard, or task.")
 
     async def focus_settings(self, request: Request):
         return await self.focused(focus.update_settings, (await self.body(request)).get("changes"))
@@ -483,7 +483,7 @@ class Api:
             self.confirmed(data)
             preview = self.text(data, "preview")
         if "tumonline_calendar" not in self.tools:
-            raise BadRequest("当前运行方式未提供 TUMonline 日历。")
+            raise BadRequest("The TUMonline calendar is unavailable in this session.")
         before, after = await self.planned(conflict_engine.tumonline_window, start, end)
         feed = await self.call("tumonline_calendar", days_before=before, days_after=after)
         if isinstance(feed, dict) and feed.get("error"):
@@ -518,9 +518,9 @@ class Api:
         try:
             days = int(request.query_params.get("days", "30"))
         except ValueError:
-            raise BadRequest("days 必须是数字。")
+            raise BadRequest("days must be a number.")
         if not 1 <= days <= 366:
-            raise BadRequest("days 必须在 1 到 366 之间。")
+            raise BadRequest("days must be between 1 and 366.")
         return await self.call("upcoming_deadlines", days=days)
 
     async def tumonline_calendar(self, request: Request):
@@ -535,7 +535,7 @@ class Api:
     async def courses(self, request: Request):
         which = request.query_params.get("which", "inprogress")
         if which not in COURSE_LISTS:
-            raise BadRequest("which 只能是 inprogress、past、future 或 all。")
+            raise BadRequest("which must be inprogress, past, future, or all.")
         result = await self.call("list_courses", which=which)
         if not isinstance(result, list):
             return result
@@ -564,7 +564,7 @@ class Api:
     async def grades(self, request: Request):
         course = request.query_params.get("course", "")
         if course and not course.isdigit():
-            raise BadRequest("course 必须是课程编号。")
+            raise BadRequest("course must be a course ID.")
         return await self.call("grades", course=course)
 
     async def files(self, request: Request):
@@ -628,14 +628,14 @@ class Api:
         data = await self.body(request)
         source = data.get("source")
         if source not in ("moodle", "artemis"):
-            raise BadRequest("source 只能是 moodle 或 artemis。")
+            raise BadRequest("source must be moodle or artemis.")
         course = data.get("course")
         if not isinstance(course, int) or isinstance(course, bool) or course <= 0:
-            raise BadRequest("course 必须是课程编号。")
+            raise BadRequest("course must be a course ID.")
         dest_dir = self.folder(data)
         dry_run = data.get("dry_run", True)
         if not isinstance(dry_run, bool):
-            raise BadRequest("dry_run 必须是 true 或 false。")
+            raise BadRequest("dry_run must be true or false.")
         if not dry_run:
             self.confirmed(data)
         name = "sync_course" if source == "moodle" else "artemis_sync"
@@ -650,12 +650,12 @@ class Api:
                     result["materials_queue"] = await run_in_threadpool(study_materials.ingest, self.planner_dir,
                                                                        result, dest_dir, source, key)
                 except (ValueError, OSError, RuntimeError):
-                    result["materials_queue"] = {"error": "文件已同步，但材料索引未更新；下次同步可重新导入。"}
+                    result["materials_queue"] = {"error": "Files were synced. Run another sync to update the materials index."}
         return result
 
     async def open_folder(self, request: Request):
         if request.scope.get("tailnet"):
-            raise BadRequest("文件夹只能在运行学习小助理的电脑上打开。")
+            raise BadRequest("Open folders on the computer running the Study Helper.")
         path = Path(self.text(await self.body(request), "path"))
         try:
             resolved = path.resolve(strict=True)
@@ -664,9 +664,9 @@ class Api:
             resolved, inside = None, False
         # Folders only: opening a file could run a program.
         if not inside or not resolved.is_dir():
-            raise BadRequest(f"只能打开 {self.root} 里已存在的文件夹。")
+            raise BadRequest(f"Select an existing folder inside {self.root}.")
         if self.opener is None:
-            raise BadRequest("这台电脑不支持打开文件夹。")
+            raise BadRequest("Opening folders from the app is unavailable on this computer.")
         await run_in_threadpool(self.opener, str(resolved))
         return {"ok": True}
 
@@ -726,17 +726,16 @@ class AliveApp:
 
 
 MISSING_PLANNER_HTML = """<!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <meta charset="utf-8">
-<title>选课规划界面尚未构建</title>
-<h1>选课规划界面尚未构建</h1>
-<p>本地服务已经运行，但没有找到构建产物 <code>master-program-planner/dist</code>。</p>
-<p>在项目目录里执行：</p>
+<title>Semester Planner needs a build</title>
+<h1>Semester Planner needs a build</h1>
+<p>The local service is running. Build the Semester Planner into <code>master-program-planner/dist</code> to open it.</p>
+<p>Run these commands from the project directory.</p>
 <pre>cd master-program-planner
 npm ci
 npm run build</pre>
-<p>完成后刷新本页即可，无需重启服务。也可以把 <code>dist</code> 部署到任意静态托管；
-线上版只提供选课规划，学习助手需要在本机运行。</p>
+<p>Refresh this page after building. You can also deploy the <code>dist</code> folder to a static host to use the Semester Planner separately.</p>
 </html>
 """
 

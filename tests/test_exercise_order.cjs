@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
 const context = vm.createContext({ Intl, Date });
+vm.runInContext(source.slice(source.indexOf('const SHORT_DATE'), source.indexOf('function dayLabel(')), context);
 vm.runInContext(source.slice(source.indexOf('function isoDate('), source.indexOf('function planDayLabel(')), context);
 vm.runInContext(source.slice(source.indexOf('const EXERCISE_KIND_ORDER'), source.indexOf('function exerciseRow(')), context);
 // Release dates as seen live on 2026-11-13 (FoP), in the server's due-date order.
@@ -24,16 +25,16 @@ const exercises = rows.map(([title, release_date], id) => ({ id, title, release_
 const groups = context.exerciseGroups(exercises);
 const shown = groups.map(g => [context.exerciseGroupTitle(g), g.items.map(e => e.title.split(/ - |-Quiz/)[0])]);
 assert.deepEqual(JSON.parse(JSON.stringify(shown)), [
-  ['第 1 课 · 10/19–10/25 发布', ['L01E01', 'T01E01', 'H01E02', 'H01E01', 'T01E02']],
+  ['Lesson 1 · Released 19 Oct–25 Oct', ['L01E01', 'T01E01', 'H01E02', 'H01E01', 'T01E02']],
   // The mistyped "H01E02" released in week 2 stays in week 2.
-  ['第 2 课 · 10/26–11/1 发布', ['T02E01', 'T02E02', 'H02E02', 'H01E02', 'L02E01']],
-  ['11/2–11/8 发布', ['Registration']],
-  ['第 4 课 · 11/9–11/15 发布', ['T04E03', 'P04E04', 'H04E01', 'T04E01', 'L04E01']],
-  ['发布时间不明', ['RISC-V Programming Exercise']],
+  ['Lesson 2 · Released 26 Oct–1 Nov', ['T02E01', 'T02E02', 'H02E02', 'H01E02', 'L02E01']],
+  ['Released 2 Nov–8 Nov', ['Registration']],
+  ['Lesson 4 · Released 9 Nov–15 Nov', ['T04E03', 'P04E04', 'H04E01', 'T04E01', 'L04E01']],
+  ['Release date unknown', ['RISC-V Programming Exercise']],
 ]);
 // With a filter only the Dragons homework is left: its week label still comes from all exercises.
 const left = context.exerciseGroups([exercises[9]], exercises);
-assert.equal(context.exerciseGroupTitle(left[0]), '第 2 课 · 10/26–11/1 发布');
+assert.equal(context.exerciseGroupTitle(left[0]), 'Lesson 2 · Released 26 Oct–1 Nov');
 // Sunday 23:30 UTC is already Monday in Berlin: next week.
 assert.equal(context.releaseWeek(new Date('2026-10-25T23:30:00Z')), '2026-10-26');
 assert.equal(context.exerciseCode('h03e02 - lower case').kind, 'H');

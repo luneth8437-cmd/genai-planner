@@ -1,5 +1,5 @@
 "use strict";
-// TUM 学习小助理 — local web UI. All Moodle/Artemis content is untrusted data:
+// TUM Study Helper — local web UI. All Moodle/Artemis content is untrusted data:
 // it is only ever inserted as text (never innerHTML), and links are limited to http(s).
 
 // ---------------------------------------------------------------- token & api
@@ -91,21 +91,21 @@ async function api(path, body) {
     try {
       response = await fetch("/api" + path, options);
     } catch (e) {
-      throw new ApiError("连不上小助理：如果程序刚更新过，它正在重启，几秒后页面会自动刷新；否则它已经退出了（关掉它的标签页约 20 秒后会自动退出），请重新点击桌面上的“TUM 学习小助理”。");
+      throw new ApiError("The Study Helper is unavailable. If it is restarting after an update, this page will reload in a few seconds. Otherwise, launch the Study Helper again.");
     }
     if (response.status === 403) {
-      throw new ApiError("这是之前打开的旧页面，已经不能用了。请关闭它，重新点击桌面上的“TUM 学习小助理”（每次启动的地址都不同）。");
+      throw new ApiError("This tab belongs to a previous session. Close it and open the Study Helper again.");
     }
     // The page files are read from disk, the server code only at start: a helper started before
     // an update serves the new page but does not know its new requests yet.
-    const outdated = "小助理是在程序更新之前启动的，还不认识这个功能。稍等几秒，它会自动重启并刷新页面；如果一直这样，请关掉小助理的所有标签页，等 20 秒左右，再点桌面上的“TUM 学习小助理”重新打开。";
+    const outdated = "The running Study Helper needs an update to use this feature. Wait for the page to reload or close all Study Helper tabs and relaunch the app.";
     if (response.status === 404 || response.status === 405) throw new ApiError(outdated);
     let data;
     try { data = await response.json(); } catch (e) { throw new ApiError(outdated); }
     if (data && typeof data === "object" && !Array.isArray(data) && data.error) {
       let message = String(data.error);
       if (!path.startsWith("/tumonline/") && /setup/i.test(message) && !/setup-tumonline/i.test(message)) {
-        message += "\n→ 请先在命令行运行：python -I tum_moodle_auto.py setup，保存 TUM 账号和密码。";
+        message += "\n→ Run python -I tum_moodle_auto.py setup in a terminal to save your TUM credentials.";
       }
       throw new ApiError(message);
     }
@@ -121,7 +121,7 @@ async function api(path, body) {
 let busyTimer = null;
 function updateStatus() {
   const busy = $("#status");
-  const text = statusText || "正在读取（第一次使用会先自动登录 TUM，可能需要十几秒）";
+  const text = statusText || "Loading. The first TUM sign-in may take a few seconds.";
   $("#status-text").textContent = text;
   busy.title = text;
   if (inflight > 0) {
@@ -184,7 +184,7 @@ function pageHead(title, brief = null, moreText = null, right = null) {
   const left = h("div", { class: "page-head-main" },
     h("div", { class: "page-title-line" },
       h("h1", null, title),
-      moreText ? h("details", { class: "help-pop" }, h("summary", null, "说明"), h("p", null, moreText)) : null),
+      moreText ? h("details", { class: "help-pop" }, h("summary", null, "About this page"), h("p", null, moreText)) : null),
     brief ? h("p", { class: "page-sub" }, brief) : null);
   return h("header", { class: "page-head" }, left, right ? h("div", { class: "page-head-side" }, right) : null);
 }
@@ -209,7 +209,7 @@ async function load(container, work, keep = null) {
   if (kept) {
     kept.forEach(node => { if (node.nodeType === 1) node.inert = true; });
     container.replaceChildren(...kept);
-  } else container.replaceChildren(h("div", { class: "empty" }, "正在读取…"));
+  } else container.replaceChildren(h("div", { class: "empty" }, "Loading…"));
   try {
     const result = await work();
     const scroll = window.scrollY;
@@ -225,12 +225,12 @@ async function load(container, work, keep = null) {
     const message = e.message || String(e);
     if (kept && container.isConnected && kept.every(node => node.parentNode === container)) {
       kept.forEach(node => { if (node.nodeType === 1) node.inert = false; });
-      container.prepend(notice("没能读取最新的内容，下面是上次读到的。" + message));
+      container.prepend(notice("Could not load the latest data. Showing the saved copy. " + message));
     } else container.replaceChildren(notice(message));
   }
 }
 
-function confirmDialog(title, body, okText = "确定") {
+function confirmDialog(title, body, okText = "Confirm") {
   const dialog = $("#dialog");
   $("#dialog-title").textContent = title;
   const holder = $("#dialog-body");
@@ -254,9 +254,9 @@ function applyTheme(theme) {
   const btn = $("#theme-toggle"), label = $("#theme-toggle-text");
   if (btn) {
     btn.setAttribute("aria-pressed", String(mode === "dark"));
-    btn.setAttribute("aria-label", mode === "dark" ? "切换到浅色模式" : "切换到深色模式");
+    btn.setAttribute("aria-label", mode === "dark" ? "Switch to light mode" : "Switch to dark mode");
   }
-  if (label) label.textContent = mode === "dark" ? "浅色" : "深色";
+  if (label) label.textContent = mode === "dark" ? "Light" : "Dark";
 }
 (function initTheme() {
   let theme = "light";
@@ -270,34 +270,43 @@ function applyTheme(theme) {
 })();
 
 function greetingText(hour) {
-  return hour < 5 ? "夜深了" : hour < 11 ? "早上好" : hour < 13 ? "中午好" : hour < 18 ? "下午好" : "晚上好";
+  return hour < 5 ? "Good evening" : hour < 11 ? "Good morning" : hour < 13 ? "Good afternoon" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 function updateTopbar() {
   const now = new Date();
   const greet = $("#greet"), date = $("#today-date");
   if (greet) greet.textContent = greetingText(now.getHours());
-  if (date) date.textContent = `${now.getMonth() + 1} 月 ${now.getDate()} 日 ${WEEKDAYS[now.getDay()]}`;
+  if (date) date.textContent = DAY_WITH_DATE.format(now);
 }
 
 // ---------------------------------------------------------------- formatting
 
-const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const SHORT_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const DAY_WITH_DATE = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const MONTH_SHORT = new Intl.DateTimeFormat("en-GB", { month: "short" });
+const MONTH_YEAR = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+
+function countText(count, noun) {
+  return `${count} ${noun}${Number(count) === 1 ? "" : "s"}`;
+}
+
 function dayLabel(date) {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const day = new Date(date); day.setHours(0, 0, 0, 0);
   const diff = Math.round((day - today) / 86400000);
-  const base = `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${WEEKDAYS[date.getDay()]}`;
-  return diff === 0 ? `今天 · ${base}` : diff === 1 ? `明天 · ${base}` : base;
+  const base = DAY_WITH_DATE.format(date);
+  return diff === 0 ? `Today · ${base}` : diff === 1 ? `Tomorrow · ${base}` : base;
 }
 function timeLabel(date) {
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 function remaining(date) {
   const hours = (date - new Date()) / 3600000;
-  if (hours < 0) return "已过期";
-  if (hours < 1) return `还剩 ${Math.max(1, Math.round(hours * 60))} 分钟`;
-  if (hours < 48) return `还剩 ${Math.round(hours)} 小时`;
-  return `还剩 ${Math.round(hours / 24)} 天`;
+  if (hours < 0) return "Overdue";
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min left`;
+  if (hours < 48) return `${Math.round(hours)} h left`;
+  return `${countText(Math.round(hours / 24), "day")} left`;
 }
 function dateText(value) {
   if (!value) return "";
@@ -307,12 +316,12 @@ function dateText(value) {
 }
 
 const TYPES = {
-  resource: "文件", folder: "文件夹", assign: "作业", forum: "论坛", page: "页面", url: "链接", quiz: "测验",
-  label: "说明", lti: "外部工具", choice: "投票", feedback: "问卷", glossary: "词汇表", book: "电子书",
-  h5pactivity: "H5P", workshop: "互评", lesson: "课时", wiki: "Wiki", scorm: "SCORM", data: "数据库",
-  bigbluebuttonbn: "直播", zoom: "Zoom", choicegroup: "分组", course: "课程", attendance: "考勤",
+  resource: "File", folder: "Folder", assign: "Assignment", forum: "Forum", page: "Page", url: "Link", quiz: "Quiz",
+  label: "Label", lti: "External tool", choice: "Poll", feedback: "Survey", glossary: "Glossary", book: "Book",
+  h5pactivity: "H5P", workshop: "Peer assessment", lesson: "Lesson", wiki: "Wiki", scorm: "SCORM", data: "Database",
+  bigbluebuttonbn: "Live session", zoom: "Zoom", choicegroup: "Group choice", course: "Course", attendance: "Attendance",
 };
-function typeName(type) { return TYPES[type] || type || "其他"; }
+function typeName(type) { return TYPES[type] || type || "Other"; }
 
 // ---------------------------------------------------------------- shared data
 
@@ -352,21 +361,21 @@ async function defaultInbox(courseId, key = "moodle_id") {
 
 async function downloadFile(file, courseId, artemis = false) {
   const dest = await defaultInbox(courseId, artemis ? "artemis_id" : "moodle_id");
-  const input = h("input", { class: "path-input", value: dest, "aria-label": "保存到文件夹" });
-  const ok = await confirmDialog("下载文件",
-    [h("p", null, "文件：", h("strong", null, file.name || file.filename || "（未命名）")),
-     h("p", { class: "muted small" }, "保存到这个文件夹（不存在会自动新建；同名文件不会被覆盖）："), input],
-    "下载");
+  const input = h("input", { class: "path-input", value: dest, "aria-label": "Destination folder" });
+  const ok = await confirmDialog("Download file",
+    [h("p", null, "File ", h("strong", null, file.name || file.filename || "Untitled")),
+     h("p", { class: "muted small" }, "The app creates this folder if needed and keeps existing files."), input],
+    "Download");
   if (!ok) return;
   try {
     const result = await api("/download", { url: file.url, dest_dir: input.value.trim(), confirm: true });
     const saved = Array.isArray(result) ? result : [result];
-    toast(`已保存：${saved.join("，")}`);
+    toast(`Saved ${saved.join(", ")}`);
   } catch (e) { toast(e.message, true); }
 }
 
 function openReader(title) {
-  $("#reader-title").textContent = title || "阅读";
+  $("#reader-title").textContent = title || "Read";
   $("#reader").hidden = false;
   return $("#reader-body");
 }
@@ -377,16 +386,16 @@ function readPage(url, title, courseId) {
   const body = openReader(title);
   load(body, async () => {
     const page = await api("/page", { url });
-    $("#reader-title").textContent = page.title || title || "阅读";
-    const parts = [h("p", null, external(url, "在 Moodle 中打开 ↗")), renderMarkdown(page.text || "")];
+    $("#reader-title").textContent = page.title || title || "Read";
+    const parts = [h("p", null, external(url, "Open in Moodle ↗")), renderMarkdown(page.text || "")];
     const links = (page.links || []).filter(l => safeUrl(l.url));
     if (links.length) {
-      parts.push(h("div", { class: "links" }, h("h3", null, "页面里的文件和活动"),
+      parts.push(h("div", { class: "links" }, h("h3", null, "Files and activities on this page"),
         links.map(link => h("div", { class: "file" },
           h("span", { class: "fname" }, link.text || link.url),
           link.url.includes("pluginfile.php")
-            ? button("下载", () => downloadFile({ name: link.text, url: link.url }, courseId), "btn tiny")
-            : button("阅读", () => readPage(link.url, link.text, courseId), "btn tiny"),
+            ? button("Download", () => downloadFile({ name: link.text, url: link.url }, courseId), "btn tiny")
+            : button("Read", () => readPage(link.url, link.text, courseId), "btn tiny"),
           external(link.url, "↗")))));
     }
     return parts;
@@ -446,8 +455,8 @@ function renderMarkdown(text) {
 // ---------------------------------------------------------------- page: study plan
 // Plans come from the planner folder (written by the nightly task); ticks go back there.
 
-const STATE_LABELS = [["done", "完成"], ["half", "一半"], ["no", "没做"]];
-const INVENTORY_LABELS = [["done", "完成"], ["half", "不够好"], ["no", "没做"]];
+const STATE_LABELS = [["done", "Done"], ["half", "Partial"], ["no", "Not done"]];
+const INVENTORY_LABELS = [["done", "Done"], ["half", "Needs work"], ["no", "Not done"]];
 const COURSE_CLASSES = [["INHN0001", "c-iti"], ["INHN0002", "c-iti"], ["INHN0004", "c-ds"], ["INHN0011", "c-db"],
   ["INHN0014", "c-an"], ["INHN0003", "c-ca"], ["MGTHN0133", "c-en"], ["CITHN2014", "c-ai"], ["research", "c-rs"], ["extracurricular", "c-ex"]];
 function courseClass(key) {
@@ -469,26 +478,27 @@ function berlinDate(value = new Date()) {
 }
 function berlinStamp(value) {
   const d = new Date(value);
-  return isNaN(d) ? "时间不明" : new Intl.DateTimeFormat("zh-CN", { timeZone: "Europe/Berlin", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+  return isNaN(d) ? "Time unavailable" : new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Berlin", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false,
+  }).format(d);
 }
-function shortDate(text) { const d = localDay(text); return `${d.getMonth() + 1}/${d.getDate()}`; }
+function shortDate(text) { return SHORT_DATE.format(localDay(text)); }
 function planDayLabel(text, today) {
-  const d = localDay(text);
-  const base = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · ${WEEKDAYS[d.getDay()].replace("周", "星期")}`;
+  const base = DAY_WITH_DATE.format(localDay(text));
   const diff = daysBetween(today, text);
-  return diff === 0 ? `今天 · ${base}` : diff === 1 ? `明天 · ${base}` : diff === -1 ? `昨天 · ${base}` : base;
+  return diff === 0 ? `Today · ${base}` : diff === 1 ? `Tomorrow · ${base}` : diff === -1 ? `Yesterday · ${base}` : base;
 }
 function hoursText(minutes) { return String(Math.round(minutes / 6) / 10); }
 function minutesText(minutes) {
   const m = Number(minutes) || 0;
-  return m >= 120 && m % 30 === 0 ? `${m / 60} 小时` : `${m} 分钟`;
+  return m >= 120 && m % 30 === 0 ? `${m / 60} h` : `${m} min`;
 }
 const STATE_SHARE = { done: 1, half: 0.5 };
 const FINISHED_STATES = ["done", "dropped"];
 function courseAnchor(key) { return "course-" + String(key).replace(/[^\w-]/g, "_"); }
 function jumpToCourse(key, name) {
   const target = document.getElementById(courseAnchor(key));
-  if (!target) { toast(`所选日期没有${name || "这门课"}的任务。`); return; }
+  if (!target) { toast(`No tasks for ${name || "this course"} on the selected date.`); return; }
   target.scrollIntoView({ behavior: "smooth", block: "start" });
   target.classList.remove("flash");
   void target.offsetWidth;  // restart the highlight when the same course is clicked again
@@ -544,8 +554,8 @@ function viewWithCopy(key, path, render, label) {
   }
   // Clicks on the old copy could act on ticks that changed since; they wait for the fresh one.
   if (stale) holder.inert = true;
-  else holder.replaceChildren(h("div", { class: "empty" }, "正在读取…"));
-  statusText = `正在读取${label}…`;
+  else holder.replaceChildren(h("div", { class: "empty" }, "Loading…"));
+  statusText = `Loading ${label}…`;
   (async () => {
     try {
       const { data, newest } = await fetchCopy(key, path);
@@ -560,7 +570,7 @@ function viewWithCopy(key, path, render, label) {
       if (location.hash !== route || !holder.isConnected) return;
       holder.inert = false;
       const message = e.message || String(e);
-      if (stale) holder.prepend(notice(`没能读取最新的${label}，下面是上次读到的内容。` + message));
+      if (stale) holder.prepend(notice(`Could not load the latest ${label}. Showing the saved copy. ` + message));
       else holder.replaceChildren(notice(message));
     } finally { statusText = ""; }
   })();
@@ -569,7 +579,7 @@ function viewWithCopy(key, path, render, label) {
 function planCacheKey(date) { return "plan-cache:" + (date || "today"); }
 function planPath(date) { return "/plan" + (date ? "?date=" + encodeURIComponent(date) : ""); }
 function viewPlan(date) {
-  viewWithCopy(planCacheKey(date), planPath(date), data => planPage(data, !date), "计划");
+  viewWithCopy(planCacheKey(date), planPath(date), data => planPage(data, !date), "study plan");
 }
 
 let planToday = berlinDate();
@@ -604,12 +614,12 @@ function planWeek(entries, shown, today) {
   const byDate = new Map(entries.filter(e => !e.inventory).map(e => [e.date, e]));
   const start = localDay(shown);
   start.setDate(start.getDate() - (start.getDay() + 6) % 7);
-  return h("nav", { class: "plan-week", "aria-label": "本周计划日期" }, Array.from({ length: 7 }, (_, i) => {
+  return h("nav", { class: "plan-week", "aria-label": "Plan dates this week" }, Array.from({ length: 7 }, (_, i) => {
     const date = new Date(start); date.setDate(date.getDate() + i);
     const iso = isoDate(date), entry = byDate.get(iso);
     const cls = "week-day" + (iso === shown ? " selected" : "") + (iso === today ? " today" : "");
     const children = [h("span", null, WEEKDAYS[date.getDay()]), h("b", null, String(date.getDate())),
-      h("small", null, entry ? [`${entry.planned_done ?? entry.done}/${entry.planned_tasks ?? entry.tasks}`, h("span", { class: "week-count-label" }, " 项安排")] : iso === today ? "尚无计划" : "无安排")];
+      h("small", null, entry ? [`${entry.planned_done ?? entry.done}/${entry.planned_tasks ?? entry.tasks}`, h("span", { class: "week-count-label" }, " tasks")] : iso === today ? "No plan yet" : "No tasks")];
     return entry || iso === today ? h("a", { class: cls, href: iso === today ? "#/history" : "#/plan/" + iso,
       "aria-current": iso === shown ? "date" : null, "aria-label": planDayLabel(iso, today) }, children) : h("span", { class: cls + " unavailable" }, children);
   }));
@@ -617,23 +627,23 @@ function planWeek(entries, shown, today) {
 
 function generationBlock(data) {
   const g = data.generation;
-  if (!g) return notice("请重新启动小助理，以读取更新后的计划状态。", "info");
-  const stateNames = { published: "已发布", running: "正在生成", stale: "长时间未更新，可能中断", failed: "生成未成功", missing: "尚无正式计划" };
-  const stageNames = { practice: "每日 Java 练习", publish: "计划发布", calendar: "课表与日历", materials: "资料解读", feedback: "学习反馈" };
-  const lastStage = stageNames[g.last_stage] || (/^sync-moodle/.test(g.last_stage) ? "Moodle 资料同步" : /^sync-artemis/.test(g.last_stage) ? "Artemis 资料同步" : "资料与计划准备");
-  const details = [h("p", null, `生成目标：${g.target_date} · ${stateNames[g.state] || "状态不明"}`),
-    g.last_activity_at ? h("p", null, "最后更新：", berlinStamp(g.last_activity_at), "（柏林时间）") : null,
-    g.last_stage ? h("p", null, "最后完成阶段：", lastStage, g.last_stage_at ? " · " + berlinStamp(g.last_stage_at) : "") : null,
-    g.draft_available && g.state !== "published" ? h("p", null, "已有草稿，尚未发布。") : null,
+  if (!g) return notice("Restart the Study Helper to see the latest plan status.", "info");
+  const stateNames = { published: "Published", running: "Generating", stale: "No recent updates", failed: "Generation failed", missing: "No published plan" };
+  const stageNames = { practice: "Daily Java exercise", publish: "Plan publication", calendar: "Timetable and calendar", materials: "Material review", feedback: "Study feedback" };
+  const lastStage = stageNames[g.last_stage] || (/^sync-moodle/.test(g.last_stage) ? "Moodle file sync" : /^sync-artemis/.test(g.last_stage) ? "Artemis file sync" : "Data and plan preparation");
+  const details = [h("p", null, `Target date ${g.target_date} · ${stateNames[g.state] || "Status unknown"}`),
+    g.last_activity_at ? h("p", null, "Last updated ", berlinStamp(g.last_activity_at), " Berlin time") : null,
+    g.last_stage ? h("p", null, "Last completed stage ", lastStage, g.last_stage_at ? " · " + berlinStamp(g.last_stage_at) : "") : null,
+    g.draft_available && g.state !== "published" ? h("p", null, "A draft is ready for publication.") : null,
     g.message ? h("p", null, g.message) : null];
   const material = data.materials_status;
-  if (material) details.push(h("p", null, material.error || `待解读或待安排资料 ${material.pending || 0} 份；需重新核对 ${material.unavailable || 0} 份。`));
+  if (material) details.push(h("p", null, material.error || `${material.pending || 0} items to review or schedule · ${material.unavailable || 0} to recheck`));
   for (const source of ((data.plan || {}).sources || []).filter(s => s && s.ok === false)) {
-    details.push(h("p", { class: "generation-error" }, `没读到 ${source.name || "某个来源"}：${source.note || "原因不明"}。这部分可能不完整。`));
+    details.push(h("p", { class: "generation-error" }, `Could not read ${source.name || "a source"}. ${source.note || "This part may be incomplete."}`));
   }
   return h("div", { class: "generation " + g.state },
-    h("span", { class: "generation-label" }, `${shortDate(g.target_date)} 计划 · ${stateNames[g.state] || "状态不明"}`),
-    planDisclosure(`${data.date || data.today}/generation`, "生成详情", details));
+    h("span", { class: "generation-label" }, `${shortDate(g.target_date)} plan · ${stateNames[g.state] || "Status unknown"}`),
+    planDisclosure(`${data.date || data.today}/generation`, "Generation details", details));
 }
 
 function planPriority(tasks, preferred = [], finished = () => false) {
@@ -648,7 +658,7 @@ function planPriority(tasks, preferred = [], finished = () => false) {
 function upcomingTiming(item, today) {
   const days = item.date ? daysBetween(today, item.date) : NaN;
   return Number.isFinite(days) ? { days, label: shortDate(item.date) + (item.time ? " " + item.time : "") }
-    : { days: null, label: item.date_text || "时间待定" };
+    : { days: null, label: item.date_text || "Date to be confirmed" };
 }
 
 function planPage(data, automatic) {
@@ -687,35 +697,35 @@ function planPage(data, automatic) {
   const next = index >= 0 && index < daily.length - 1 ? daily[index + 1] : null;
   const nav = h("div", { class: "day-nav" },
     prev ? button("‹ " + shortDate(prev), () => { location.hash = "#/plan/" + prev; }, "btn tiny") : null,
-    !automatic ? button("回到今天", () => { location.hash = "#/history"; }, "btn tiny") : null,
-    button("刷新计划", () => refreshPage(), "btn tiny"),
+    !automatic ? button("Back to today", () => { location.hash = "#/history"; }, "btn tiny") : null,
+    button("Refresh plan", () => refreshPage(), "btn tiny"),
     next ? button(shortDate(next) + " ›", () => { location.hash = "#/plan/" + next; }, "btn tiny") : null);
   const parts = [];
   if (data.generation && data.generation.today_missing && day && day < today) {
-    parts.push(notice(`今天（${shortDate(today)}）尚无正式计划，正在展示 ${shortDate(day)} 的旧计划。`, "info"));
+    parts.push(notice(`No published plan for ${shortDate(today)}. Showing the plan from ${shortDate(day)}.`, "info"));
   }
   parts.push(h("div", { class: "plan-top" },
-    h("div", { class: "plan-date" }, "正在查看：", isInventory ? "开学盘点" : planDayLabel(day || today, today)), nav),
-    h("h1", null, (plan && plan.title) || (day === today ? "今天的计划" : day ? shortDate(day) + " 的计划" : "今日计划")),
+    h("div", { class: "plan-date" }, "Viewing ", isInventory ? "Semester checklist" : planDayLabel(day || today, today)), nav),
+    h("h1", null, (plan && plan.title) || (day === today ? "Today's plan" : day ? shortDate(day) + " plan" : "Today's plan")),
     generationBlock(data), planWeek(calendar, day || today, today),
-    planDisclosure(`${day || today}/calendar`, "展开月历", planCalendar(calendar, day || today, today)));
+    planDisclosure(`${day || today}/calendar`, "Monthly calendar", planCalendar(calendar, day || today, today)));
   if (!plan) {
-    parts.push(notice(data.error || "这一天还没有正式计划。每晚的计划发布后会显示在这里。", "info"));
+    parts.push(notice(data.error || "The plan for this date will appear here once it is published.", "info"));
     return parts;
   }
-  if (plan.generated_at) parts.push(h("p", { class: "plan-stamp muted small" }, "计划生成于 ", berlinStamp(plan.generated_at), "（柏林时间）"));
+  if (plan.generated_at) parts.push(h("p", { class: "plan-stamp muted small" }, "Generated ", berlinStamp(plan.generated_at), " Berlin time"));
   if (plan.revision && plan.revision.at) parts.push(h("p", { class: "plan-stamp muted small" },
-    "核对更新于 ", berlinStamp(plan.revision.at), "（柏林时间） · ", plan.revision.reason));
-  if (day < today) parts.push(h("p", { class: "historical-note" }, `以下是 ${shortDate(day)} 的当日记录，正文中的“今天”“明天”按当时日期理解。`));
+    "Reviewed ", berlinStamp(plan.revision.at), " Berlin time · ", plan.revision.reason));
+  if (day < today) parts.push(h("p", { class: "historical-note" }, `Archived plan for ${shortDate(day)}. Relative dates in the notes refer to that day.`));
   const renderNotice = (item, index) => {
     const text = typeof item === "string" ? item : item && item.text;
     return text ? h("li", { class: "plan-notice" },
       h("span", { class: "notice-num", "aria-hidden": "true" }, String(index + 1)),
-      h("span", { class: "notice-text" }, text, item.url ? [" ", external(item.url, "查看 ↗")] : null)) : null;
+      h("span", { class: "notice-text" }, text, item.url ? [" ", external(item.url, "View ↗")] : null)) : null;
   };
   const notices = (plan.notices || []).filter(item => typeof item === "string" || item && item.text);
-  if (notices.length) parts.push(h("section", { class: "plan-alerts", "aria-label": day < today ? "当日提醒记录" : "重要提醒" },
-    h("div", { class: "plan-alerts-head" }, h("h2", null, day < today ? "当日提醒" : "提醒"), h("span", { class: "muted small" }, `共 ${notices.length} 条`)),
+  if (notices.length) parts.push(h("section", { class: "plan-alerts", "aria-label": day < today ? "Notices for this date" : "Important notices" },
+    h("div", { class: "plan-alerts-head" }, h("h2", null, day < today ? "Notices for this date" : "Notices"), h("span", { class: "muted small" }, countText(notices.length, "notice"))),
     h("ol", { class: "notice-ledger" }, notices.map(renderNotice))));
   const states = { [day]: { ...data.states } };
   const tasks = plan.tasks.map(t => ({ ...t, remaining: (derived.task_remaining || {})[day + "/" + t.id] }));
@@ -738,64 +748,64 @@ function planPage(data, automatic) {
     h("div", { class: "v" }, value, h("small", null, unit)), detail ? h("p", { class: "stat-detail" }, detail) : null);
   const progress = h("i");
   progress.style.width = Math.min(100, summary.planned_minutes ? summary.completed_minutes / summary.planned_minutes * 100 : 0) + "%";
-  parts.push(h("section", { class: "stats", "aria-label": "计划概览" },
-    stat("当天安排", hoursText(summary.planned_minutes || 0), "小时",
-      `课程 ${hoursText(summary.course_minutes || 0)} · 科研与课外 ${hoursText(summary.research_minutes || 0)} 小时`),
-    h("div", { class: "stat" }, h("div", { class: "k" }, "安排完成量"), h("div", { class: "v" }, hoursText(summary.completed_minutes || 0),
-      h("small", null, `/ ${hoursText(summary.planned_minutes || 0)} 小时`)), h("div", { class: "bar" }, progress),
-      h("p", { class: "stat-detail" }, `按打勾估算；另补旧任务 ${minutesText(summary.carried_completed_minutes || 0)}`)),
-    stat("累计待补", String(summary.debt_hours ?? "—"), "小时", `截至 ${shortDate(day)} 之前，按原项去重`, "debt"),
-    stat("已记录专注", summary.recorded_focus_seconds === null || summary.recorded_focus_seconds === undefined ? "—" : durText(summary.recorded_focus_seconds),
-      "", summary.focus_error || `${shortDate(day)} 实际记录；不按任务预计时长计算`)));
+  parts.push(h("section", { class: "stats", "aria-label": "Plan overview" },
+    stat("Time planned", hoursText(summary.planned_minutes || 0), "h",
+      `Coursework ${hoursText(summary.course_minutes || 0)} h · Research and other ${hoursText(summary.research_minutes || 0)} h`),
+    h("div", { class: "stat" }, h("div", { class: "k" }, "Completed work"), h("div", { class: "v" }, hoursText(summary.completed_minutes || 0),
+      h("small", null, `/ ${hoursText(summary.planned_minutes || 0)} h`)), h("div", { class: "bar" }, progress),
+      h("p", { class: "stat-detail" }, `Estimated from check marks · ${minutesText(summary.carried_completed_minutes || 0)} of carried-over work completed`)),
+    stat("Carryover", String(summary.debt_hours ?? "—"), "h", `Unfinished work before ${shortDate(day)}, counted once per original task`, "debt"),
+    stat("Focus time logged", summary.recorded_focus_seconds === null || summary.recorded_focus_seconds === undefined ? "—" : durText(summary.recorded_focus_seconds),
+      "", summary.focus_error || `Actual time on ${shortDate(day)}`)));
   const priority = planPriority(fresh, plan.priority_tasks || [], finished);
   if (day === today && priority.length) {
-    parts.push(h("section", { class: "next-tasks", "aria-label": "建议先做" }, h("div", { class: "section-h" }, h("h2", null, "建议先做"),
-      h("span", null, "从原计划中选取")),
+    parts.push(h("section", { class: "next-tasks", "aria-label": "Priority tasks" }, h("div", { class: "section-h" }, h("h2", null, "Priority tasks"),
+      h("span", null, "From this plan")),
       h("div", { class: "list next-list" }, priority.map(task => h("div", { class: "next-task " + courseClass(task.course_key) },
         h("div", null, h("span", { class: "course" }, task.course), button(task.title, () => jumpToTask(day, task.id), "task-jump")),
-        h("span", { class: "muted small" }, minutesText(leftMinutes(task))), button("专注这项", () => focusOnTask(task, day), "btn tiny"))))));
+        h("span", { class: "muted small" }, minutesText(leftMinutes(task))), button("Focus on this task", () => focusOnTask(task, day), "btn tiny"))))));
   }
   const main = h("div");
   const row = (task, rowDay = day, rowStates = states[day], feedback = data.feedback) => taskRow(task, rowDay, rowStates, refreshPage, STATE_LABELS, feedback && feedback[task.id]);
-  main.append(h("div", { class: "section-h" }, h("h2", null, "各门课程"), h("span", null, "当天安排在前 · 顺延任务按需展开")));
+  main.append(h("div", { class: "section-h" }, h("h2", null, "Coursework"), h("span", null, "Today's tasks first · Expand carryover when needed")));
   const groups = new Map();
   for (const task of [...fresh.filter(t => t.section !== "research"), ...carried]) {
     const key = task.course_key || task.course || "other";
-    if (!groups.has(key)) groups.set(key, { key, course: (task.course || "其他").split(" · ")[0], fresh: [], carried: [] });
+    if (!groups.has(key)) groups.set(key, { key, course: (task.course || "Other").split(" · ")[0], fresh: [], carried: [] });
     groups.get(key)[task.auto_carry ? "carried" : "fresh"].push(task);
   }
-  if (!groups.size) main.append(empty("这一天没有课程任务。"));
+  if (!groups.size) main.append(empty("No coursework planned for this date."));
   for (const g of groups.values()) {
     const activeFresh = g.fresh.filter(t => !finished(t)), activeCarried = g.carried.filter(t => !finished(t));
     const closed = [...g.fresh, ...g.carried].filter(finished);
     main.append(h("section", { class: "course-group " + courseClass(g.key), id: courseAnchor(g.key) },
       h("div", { class: "group-h" }, h("i"), h("b", null, g.course),
-        h("span", null, `当天待做 ${activeFresh.length} 项 · 预计剩余 ${hoursText(activeFresh.reduce((sum, t) => sum + leftMinutes(t), 0))} 小时`)),
-      activeFresh.length ? h("div", { class: "list" }, activeFresh.map(t => row(t))) : h("p", { class: "muted small" }, "当天安排已处理，或这门课没有新增安排。"),
+        h("span", null, `${countText(activeFresh.length, "task")} to do · ${hoursText(activeFresh.reduce((sum, t) => sum + leftMinutes(t), 0))} h estimated`)),
+      activeFresh.length ? h("div", { class: "list" }, activeFresh.map(t => row(t))) : h("p", { class: "muted small" }, "No new tasks left for this course."),
       activeCarried.length ? planDisclosure(`${day}/${g.key}/carry`,
-        `顺延待补 · ${activeCarried.length} 项 · 预计剩余 ${hoursText(activeCarried.reduce((sum, t) => sum + leftMinutes(t), 0))} 小时`,
+        `Carryover · ${countText(activeCarried.length, "task")} · ${hoursText(activeCarried.reduce((sum, t) => sum + leftMinutes(t), 0))} h estimated`,
         h("div", { class: "list" }, activeCarried.map(t => row(t)))) : null,
-      closed.length ? planDisclosure(`${day}/${g.key}/closed`, `已完成或不再补 · ${closed.length} 项`,
+      closed.length ? planDisclosure(`${day}/${g.key}/closed`, `Completed or skipped · ${countText(closed.length, "task")}`,
         h("div", { class: "list" }, closed.map(t => row(t)))) : null));
   }
   const courseTotal = (summary.course_minutes || 0) + carried.filter(t => !finished(t)).reduce((sum, t) => sum + leftMinutes(t), 0);
   if (summary.target_max_minutes && courseTotal > summary.target_max_minutes) {
     main.append(h("p", { class: "muted small workload-note" },
-      `全部课程加顺延尚有约 ${hoursText(courseTotal)} 小时；当天课程目标 ${plan.targets.course_hours} 小时。顺延保留待补，不要求今天全部完成。`));
+      `About ${hoursText(courseTotal)} h left including carryover. Today's coursework target is ${plan.targets.course_hours} h.`));
   }
   const research = fresh.filter(t => t.section === "research"), week = currentPlan.research_week;
   if (research.length || week) {
-    append(main, [h("div", { class: "section-h" }, h("h2", null, "科研与课外"),
-      week ? h("span", null, `本周 ${week.done_hours ?? 0} / ${week.target_hours ?? "?"} 小时`) : null),
+    append(main, [h("div", { class: "section-h" }, h("h2", null, "Research and other work"),
+      week ? h("span", null, `This week ${week.done_hours ?? 0} / ${week.target_hours ?? "?"} h`) : null),
       research.filter(t => !finished(t)).length ? h("div", { class: "list" }, research.filter(t => !finished(t)).map(t => row(t))) : null,
-      research.filter(finished).length ? planDisclosure(`${day}/research/closed`, "已完成的科研与课外",
+      research.filter(finished).length ? planDisclosure(`${day}/research/closed`, "Completed research and other work",
         h("div", { class: "list" }, research.filter(finished).map(t => row(t)))) : null]);
   }
   const previous = data.previous;
   if (previous && previous.tasks.length) {
     states[previous.date] = { ...previous.states };
-    main.append(planDisclosure(`${day}/previous`, previous.inventory ? "补记开学盘点" : `补记 ${shortDate(previous.date)} 的任务（${previous.tasks.length} 项）`,
-      previous.inventory ? h("a", { href: "#/plan/" + previous.date }, "打开盘点") : h("div", { class: "list" },
+    main.append(planDisclosure(`${day}/previous`, previous.inventory ? "Update semester checklist" : `Update ${countText(previous.tasks.length, "task")} from ${shortDate(previous.date)}`,
+      previous.inventory ? h("a", { href: "#/plan/" + previous.date }, "Open checklist") : h("div", { class: "list" },
         previous.tasks.map(t => row({ ...t, remaining: (derived.task_remaining || {})[previous.date + "/" + t.id] }, previous.date, states[previous.date], previous.feedback)))));
   }
   parts.push(h("div", { class: "plan-grid" }, main, planAside(currentPlan, today)));
@@ -804,7 +814,7 @@ function planPage(data, automatic) {
 
 // Month board above the plan: a day with a plan opens it, and a thin bar shows how much of
 // it is ticked. The inventory is a tile of its own beside the month, not listed under its date.
-const CAL_WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"];
+const CAL_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 function planCalendar(entries, shown, today) {
   if (!entries.length) return null;
   const share = e => e.tasks ? Math.min(1, (e.done + e.half / 2) / e.tasks) : 0;
@@ -816,12 +826,12 @@ function planCalendar(entries, shown, today) {
   const title = h("b");
   const back = button("‹", () => { month = shiftMonth(month, -1); render(); }, "btn tiny");
   const ahead = button("›", () => { month = shiftMonth(month, 1); render(); }, "btn tiny");
-  back.setAttribute("aria-label", "上个月");
-  ahead.setAttribute("aria-label", "下个月");
+  back.setAttribute("aria-label", "Previous month");
+  ahead.setAttribute("aria-label", "Next month");
 
   function render() {
     const [y, m] = month.split("-").map(Number);
-    title.textContent = `${y} 年 ${m} 月`;
+    title.textContent = MONTH_YEAR.format(new Date(y, m - 1, 1));
     back.disabled = month <= months[0];
     ahead.disabled = month >= months[months.length - 1];
     const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;  // weeks start on Monday
@@ -833,7 +843,7 @@ function planCalendar(entries, shown, today) {
       const cls = "cal-day" + (iso === today ? " today" : "") + (entry && iso === shown ? " sel" : "");
       if (!entry) { cells.push(h("span", { class: cls }, h("span", { class: "num" }, String(d)))); continue; }
       cells.push(h("a", { class: cls + " has", href: iso === today ? "#/history" : "#/plan/" + iso,
-        title: `${planDayLabel(iso, today)} · ${entry.tasks} 项，完成 ${entry.done} 项` + (entry.half ? `，一半 ${entry.half} 项` : ""),
+        title: `${planDayLabel(iso, today)} · ${entry.done} of ${entry.tasks} done` + (entry.half ? `, ${entry.half} partly done` : ""),
         "aria-current": iso === shown ? "date" : null },
         h("span", { class: "num" }, String(d)), bar(entry)));
     }
@@ -843,10 +853,10 @@ function planCalendar(entries, shown, today) {
 
   const inventories = entries.filter(e => e.inventory).map(e => h("a", {
     class: "cal-inv" + (e.date === shown ? " sel" : ""), href: "#/plan/" + e.date, "aria-current": e.date === shown ? "page" : null },
-    h("span", { class: "k" }, "开学盘点"),
-    h("b", null, String(e.done), h("small", null, ` / ${e.tasks} 项完成`)),
-    e.half ? h("span", { class: "k" }, `另有 ${e.half} 项不够好`) : null, bar(e)));
-  return h("section", { class: "cal" + (inventories.length ? "" : " solo"), "aria-label": "计划日历" },
+    h("span", { class: "k" }, "Semester checklist"),
+    h("b", null, String(e.done), h("small", null, `/ ${e.tasks} done`)),
+    e.half ? h("span", { class: "k" }, `${e.half} need work`) : null, bar(e)));
+  return h("section", { class: "cal" + (inventories.length ? "" : " solo"), "aria-label": "Plan calendar" },
     inventories.length ? h("div", { class: "cal-side" }, inventories) : null,
     h("div", { class: "cal-month" }, h("div", { class: "cal-head" }, title, h("span", { class: "cal-nav" }, back, ahead)), grid));
 }
@@ -865,21 +875,21 @@ function inventoryBody(plan, day, dayStates, refreshPage) {
     const left = tasks.filter(t => t.required !== false)
       .reduce((sum, t) => sum + (Number(t.minutes) || 0) * (1 - (STATE_SHARE[dayStates[t.id]] || 0)), 0);
     stats.replaceChildren(
-      h("div", { class: "stat" }, h("div", { class: "k" }, "要盘点"), h("div", { class: "v" }, String(tasks.length), h("small", null, "项"))),
-      h("div", { class: "stat" }, h("div", { class: "k" }, "已标记"), h("div", { class: "v" }, String(marked), h("small", null, `/ ${tasks.length} 项`))),
-      h("div", { class: "stat" }, h("div", { class: "k" }, "已完成"), h("div", { class: "v" }, String(done), h("small", null, "项"))),
-      h("div", { class: "stat debt" + (left === 0 ? " clear" : "") }, h("div", { class: "k" }, "还要补（估计，不含拓展）"),
-        h("div", { class: "v" }, hoursText(left), h("small", null, "小时"))));
+      h("div", { class: "stat" }, h("div", { class: "k" }, "Checklist items"), h("div", { class: "v" }, String(tasks.length), h("small", null, "items"))),
+      h("div", { class: "stat" }, h("div", { class: "k" }, "Reviewed"), h("div", { class: "v" }, String(marked), h("small", null, `/ ${tasks.length}`))),
+      h("div", { class: "stat" }, h("div", { class: "k" }, "Completed"), h("div", { class: "v" }, String(done), h("small", null, "items"))),
+      h("div", { class: "stat debt" + (left === 0 ? " clear" : "") }, h("div", { class: "k" }, "Remaining required work"),
+        h("div", { class: "v" }, hoursText(left), h("small", null, "h"))));
   };
   renderStats();
   const groups = new Map();
   for (const task of tasks) {
-    const key = task.course || "其他";
+    const key = task.course || "Other";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(task);
   }
   const lists = [...groups].map(([course, items]) => [
-    h("div", { class: "section-h" }, h("h2", null, course), h("span", null, `${items.length} 项`)),
+    h("div", { class: "section-h" }, h("h2", null, course), h("span", null, countText(items.length, "item"))),
     h("div", { class: "list" }, items.map(t => taskRow(t, day, dayStates, refreshPage || renderStats, INVENTORY_LABELS)))]);
   return [stats, h("div", { class: "inventory" }, lists)];
 }
@@ -890,29 +900,30 @@ function taskRow(task, day, dayStates, refresh, labels = STATE_LABELS, feedback 
   const historical = day < planToday || task.debt_from && task.debt_from < planToday;
   const tags = (task.tags || []).map(tag => {
     const text = typeof tag === "string" ? tag : tag && tag.text;
-    if (!text || task.due_at && /今天|明天|截止|天后/.test(text)) return null;
-    return h("span", { class: "tag" + (!historical && tag.hot ? " hot" : "") }, historical && /今天|明天|昨天|天后/.test(text) ? "原记录：" + text : text);
+    if (!text || task.due_at && /今天|明天|截止|天后|\b(?:today|tomorrow|due|in \d+ days?)\b/i.test(text)) return null;
+    return h("span", { class: "tag" + (!historical && tag.hot ? " hot" : "") },
+      historical && /今天|明天|昨天|天后|\b(?:today|tomorrow|yesterday|in \d+ days?)\b/i.test(text) ? "Original note · " + text : text);
   });
   if (task.due_at) {
     const due = new Date(task.due_at);
     if (!isNaN(due)) {
       const days = daysBetween(planToday, berlinDate(due)), expired = due.getTime() < Date.now();
       tags.push(h("span", { class: "tag" + (expired || days === 0 ? " hot" : "") },
-        expired ? "已过期 · " + berlinStamp(due) : days === 0 ? "今天截止 · " + berlinStamp(due) : days === 1 ? "明天截止 · " + berlinStamp(due) : berlinStamp(due) + " 截止"));
+        expired ? "Overdue · " + berlinStamp(due) : days === 0 ? "Due today · " + berlinStamp(due) : days === 1 ? "Due tomorrow · " + berlinStamp(due) : berlinStamp(due) + " due"));
     }
   }
-  const links = (task.links || []).map(link => link && external(link.url, (link.text || "链接") + " ↗")).filter(Boolean);
+  const links = (task.links || []).map(link => link && external(link.url, (link.text || "Link") + " ↗")).filter(Boolean);
   const buttons = labels.map(([value, label]) => h("button", { type: "button", "data-v": value,
     onclick: () => save(row.dataset.state === value ? null : value) }, label));
   const drop = task.origin === "debt" ? h("button", { type: "button", class: "drop", onclick: async () => {
     if (row.dataset.state === "dropped") return save(null);
-    const ok = await confirmDialog("不再补这一项？",
-      [h("p", null, "这会放弃整个原始学习项的剩余部分，包括其他日期安排的同一项；记录会保留。"),
-       h("p", { class: "muted small" }, "改主意了可以再点“恢复”。")], "不再补");
+    const ok = await confirmDialog("Skip the remaining work?",
+      [h("p", null, "This skips the remaining work for the original task across all dates. Its record stays in your plan history."),
+       h("p", { class: "muted small" }, "Use Restore to put it back in the plan.")], "Skip remaining");
     if (ok) save("dropped");
   } }) : null;
   const paint = () => {
-    if (drop) drop.textContent = row.dataset.state === "dropped" ? "恢复" : "不再补";
+    if (drop) drop.textContent = row.dataset.state === "dropped" ? "Restore" : "Skip remaining";
     buttons.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === row.dataset.state)));
   };
 
@@ -933,58 +944,60 @@ function taskRow(task, day, dayStates, refresh, labels = STATE_LABELS, feedback 
     h("div", { class: "stripe" }),
     h("div", null,
       h("div", { class: "course" }, task.course || "",
-        task.origin === "debt" ? h("span", { class: "tag hot" }, (task.origin_note || "欠账") + (task.debt_from ? " · " + shortDate(task.debt_from) : "")) : null,
-        task.required === false && task.section !== "research" ? h("span", { class: "tag" }, "拓展") : null, tags),
+        task.origin === "debt" ? h("span", { class: "tag hot" },
+          (task.origin_note === "顺延" ? "Carryover" : task.origin_note || "Carryover") +
+          (task.debt_from ? " · " + shortDate(task.debt_from) : "")) : null,
+        task.required === false && task.section !== "research" ? h("span", { class: "tag" }, "Optional") : null, tags),
       h("div", { class: "title" }, task.title),
       task.resource_note ? h("div", { class: "muted small" }, task.resource_note) : null,
       task.remaining && task.remaining.resolved && !["done", "dropped"].includes(dayStates[task.id])
-        ? h("div", { class: "muted small" }, task.remaining.dropped ? "这项原任务已选择不再补。" : "这部分已在其他日期的计划中完成，无需重复学习。") : null,
+        ? h("div", { class: "muted small" }, task.remaining.dropped ? "The remaining work was skipped." : "This work was completed on another date.") : null,
       task.remaining && !task.remaining.resolved && task.origin === "debt"
-        ? h("div", { class: "muted small" }, "这次安排还剩约 ", minutesText(task.remaining.minutes_left)) : null,
-      historical && task.detail ? h("div", { class: "record-label" }, "当日记录 · ", shortDate(task.debt_from || day)) : null,
+        ? h("div", { class: "muted small" }, "About ", minutesText(task.remaining.minutes_left)) : null,
+      historical && task.detail ? h("div", { class: "record-label" }, "Original note · ", shortDate(task.debt_from || day)) : null,
       task.detail ? h("div", { class: "detail" }, task.detail) : null,
       links.length ? h("div", { class: "task-links" }, links) : null,
       (task.materials || []).length ? h("div", { class: "muted small material-refs" }, task.materials.map(m => {
         const path = String(m.path || ""), folder = path.replace(/[\\/][^\\/]+$/, "");
-        return h("div", { class: "material-ref" }, h("span", null, "资料：", path.split(/[\\/]/).pop(),
-          Array.isArray(m.pages) ? ` · 第 ${m.pages[0]}–${m.pages[1]} 页` : "", m.unavailable ? " · 文件缺失" : ""),
-          folder && folder !== path && !m.unavailable ? button("打开所在文件夹", () => openFolder(folder), "btn tiny") : null);
+        return h("div", { class: "material-ref" }, h("span", null, "Material ", path.split(/[\\/]/).pop(),
+          Array.isArray(m.pages) ? `· pp. ${m.pages[0]}–${m.pages[1]}` : "", m.unavailable ? " · File missing" : ""),
+          folder && folder !== path && !m.unavailable ? button("Show in folder", () => openFolder(folder), "btn tiny") : null);
       })) : null,
       task.practice ? practiceBox(task.practice) : null,
       labels === STATE_LABELS ? feedbackBox(task, day, dayStates, feedback || {}, refresh) : null),
     h("div", { class: "side" }, task.minutes ? h("span", { class: "dur" }, minutesText(task.minutes)) : null,
-      task.focus_seconds ? h("span", { class: "dur spent", title: "番茄钟记到这项任务上的专注时间" }, "已专注 " + durText(task.focus_seconds)) : null,
+      task.focus_seconds ? h("span", { class: "dur spent", title: "Focus time logged for this task" }, "Focus time " + durText(task.focus_seconds)) : null,
       h("div", { class: "state" }, buttons), drop,
-      labels === STATE_LABELS ? button("专注这项", () => focusOnTask(task, day), "btn tiny focus-go") : null),
+      labels === STATE_LABELS ? button("Focus on this task", () => focusOnTask(task, day), "btn tiny focus-go") : null),
   ]);
   paint();
   return row;
 }
 
 function feedbackBox(task, day, dayStates, feedback, refresh) {
-  const minutes = h("input", { type: "number", min: "1", max: "1440", step: "1", "aria-label": "实际用时（分钟）" });
+  const minutes = h("input", { type: "number", min: "1", max: "1440", step: "1", "aria-label": "Actual time (min)" });
   minutes.value = feedback.actual_minutes ?? "";
-  const understanding = h("select", { "aria-label": "理解程度" },
-    [["", "暂不填写"], ["understood", "理解"], ["hard", "吃力"], ["not_understood", "没懂"]].map(([value, text]) => h("option", { value }, text)));
+  const understanding = h("select", { "aria-label": "Understanding" },
+    [["", "Choose later"], ["understood", "Understood"], ["hard", "Difficult"], ["not_understood", "Not understood"]].map(([value, text]) => h("option", { value }, text)));
   understanding.value = feedback.understanding || "";
   const saved = h("span", { class: "muted small", role: "status" });
-  const save = button("保存反馈", async () => {
+  const save = button("Save feedback", async () => {
     const value = minutes.value.trim();
     if (value && (!Number.isInteger(Number(value)) || Number(value) < 1 || Number(value) > 1440)) {
-      saved.textContent = "用时请填 1–1440 的整数。"; return;
+      saved.textContent = "Enter a whole number from 1 to 1440 minutes."; return;
     }
     save.disabled = true;
     try {
       await api("/progress", { date: day, task: task.id, state: dayStates[task.id] || null,
         actual_minutes: value ? Number(value) : null, understanding: understanding.value || null });
       await refresh({ anchor: taskAnchor(day, task.id) });
-      toast("反馈已保存，不影响完成状态。");
+      toast("Feedback saved.");
     } catch (e) { saved.textContent = e.message; }
     finally { save.disabled = false; }
   }, "btn tiny");
-  const details = planDisclosure(`${day}/${task.id}/feedback`, "学习反馈（可选）",
-    h("div", { class: "feedback-fields" }, h("label", null, "实际用时（分钟）", minutes),
-      h("label", null, "理解程度", understanding), save, saved));
+  const details = planDisclosure(`${day}/${task.id}/feedback`, "Study feedback (optional)",
+    h("div", { class: "feedback-fields" }, h("label", null, "Actual time (min)", minutes),
+      h("label", null, "Understanding", understanding), save, saved));
   details.classList.add("task-feedback");
   return details;
 }
@@ -1009,17 +1022,17 @@ function practiceBox(practice) {
   const level = Math.max(0, Math.min(5, Number(practice.difficulty) || 0));
   const checkedAt = practice.checked_at ? new Date(practice.checked_at) : null;
   const meta = [
-    practice.attempt_state === "untouched" ? "最近检测：未作答（仍为框架）" : checked ? `最近检测：已作答 · ${passed} / ${total} 个测试点` : "尚无可靠检测记录",
-    !checked && total ? `${total} 个测试点` : null,
-    level ? `难度 ${level}/3` : null,
-    checkedAt && !isNaN(checkedAt) ? `检测于 ${shortDate(isoDate(checkedAt))} ${timeLabel(checkedAt)}` : null,
+    practice.attempt_state === "untouched" ? "Latest check · Starter code unchanged" : checked ? `Latest check · ${passed} / ${total} tests passed` : "No verified test result yet",
+    !checked && total ? countText(total, "test") : null,
+    level ? `Difficulty ${level}/3` : null,
+    checkedAt && !isNaN(checkedAt) ? `Checked ${shortDate(isoDate(checkedAt))} ${timeLabel(checkedAt)}` : null,
   ].filter(Boolean).join(" · ");
   return h("div", { class: "code" },
     h("div", { class: "tests" }, Array.from({ length: total }, (_, i) => h("i", { class: i < passed ? "pass" : "" }))),
     h("span", { class: "meta" }, meta),
     practice.record_note ? h("span", { class: "muted small" }, practice.record_note) : null,
     practice.error ? h("span", { class: "muted small" }, String(practice.error)) : null,
-    practice.folder_missing ? h("span", { class: "muted small" }, "练习文件夹缺失") : practice.folder ? button("打开文件夹", () => openFolder(practice.folder), "btn tiny") : null);
+    practice.folder_missing ? h("span", { class: "muted small" }, "Exercise folder missing") : practice.folder ? button("Open folder", () => openFolder(practice.folder), "btn tiny") : null);
 }
 
 // Moodle calendar events (from the last check) go between the plan's own items by date and time;
@@ -1042,17 +1055,17 @@ function planAside(plan, today) {
     const upcomingRow = item => {
       const { days, label } = upcomingTiming(item, today);
       return h("div", { class: "up " + courseClass(item.course_key) + (days !== null && days <= 7 && item.kind !== "registration" ? " soon" : "") },
-        h("div", { class: "when" }, h("b", null, days === null ? "—" : days < 0 ? "过" : days === 0 ? "今" : String(days)), h("span", null, days === null ? "待定" : days < 0 ? "已过期" : days === 0 ? "今天" : "天后")),
+        h("div", { class: "when" }, h("b", null, days === null ? "—" : days < 0 ? "—" : days === 0 ? "0" : String(days)), h("span", null, days === null ? "TBD" : days < 0 ? "Overdue" : days === 0 ? "Today" : days === 1 ? "day left" : "days left")),
         h("div", { class: "what" }, [item.course, item.title].filter(Boolean).join(" · "),
-          h("small", null, [label, item.note].filter(Boolean).join(" · ")), item.url ? external(item.url, "查看依据 ↗") : null));
+          h("small", null, [label, item.note].filter(Boolean).join(" · ")), item.url ? external(item.url, "View source ↗") : null));
     };
     const future = upcoming.filter(item => upcomingTiming(item, today).days === null || upcomingTiming(item, today).days >= 0);
     const expired = upcoming.filter(item => upcomingTiming(item, today).days !== null && upcomingTiming(item, today).days < 0);
-    aside.append(h("div", { class: "pcard" }, h("h3", null, "即将到来"), future.map(upcomingRow),
-      !future.length ? h("p", { class: "muted small" }, "这份计划中没有未过期的近期事项。") : null,
-      calendar.checked_at ? h("p", { class: "muted small" }, `标「Moodle 日历」的来自 ${berlinStamp(calendar.checked_at)} 的检查。`) : null,
+    aside.append(h("div", { class: "pcard" }, h("h3", null, "Upcoming"), future.map(upcomingRow),
+      !future.length ? h("p", { class: "muted small" }, "No upcoming items in this plan.") : null,
+      calendar.checked_at ? h("p", { class: "muted small" }, `Moodle calendar last checked ${berlinStamp(calendar.checked_at)}.`) : null,
       calendar.error ? h("p", { class: "muted small" }, calendar.error) : null,
-      expired.length ? planDisclosure(`${plan.date}/expired`, `已过期事项（${expired.length} 项）`, expired.map(upcomingRow)) : null));
+      expired.length ? planDisclosure(`${plan.date}/expired`, `Overdue items (${expired.length})`, expired.map(upcomingRow)) : null));
   }
   const progress = (plan.week_progress || []).filter(p => p && p.course);
   if (progress.length) {
@@ -1061,40 +1074,40 @@ function planAside(plan, today) {
     const pip = (p, kind) => {
       const c = p.counts && p.counts[kind];
       if (!c) return h("span", { class: "pip " + (p[kind] === "done" || p[kind] === "half" ? p[kind] : "") });
-      if (!c.total) return h("span", { class: "pip none", title: "本周没有安排" });
+      if (!c.total) return h("span", { class: "pip none", title: "No tasks this week" });
       const share = Math.round((c.done + c.half / 2) / c.total * 100);
       const el = h("span", { class: "pip " + (share >= 100 ? "done" : share > 0 ? "part" : ""),
-        title: `完成 ${c.done} / ${c.total} 项` + (c.half ? `，另有 ${c.half} 项做了一半` : "") });
+        title: `${c.done} / ${c.total} done` + (c.half ? `, ${c.half} partly done` : "") });
       el.style.setProperty("--p", share);
       return el;
     };
-    aside.append(h("div", { class: "pcard" }, h("h3", null, "本周进度"),
-      h("div", { class: "prog" }, h("span"), h("span", { class: "hd" }, "讲座"), h("span", { class: "hd" }, "习题"),
-        h("span", { class: "hd" }, "拓展"),
+    aside.append(h("div", { class: "pcard" }, h("h3", null, "This week's progress"),
+      h("div", { class: "prog" }, h("span"), h("span", { class: "hd" }, "Lectures"), h("span", { class: "hd" }, "Exercises"),
+        h("span", { class: "hd" }, "Optional"),
         progress.map(p => [h("button", { type: "button", class: "name " + courseClass(p.course_key),
-            title: `看所选日期 ${p.course} 的全部任务`, onclick: () => jumpToCourse(p.course_key, p.course) }, h("i"), p.course),
+            title: `View ${p.course} tasks for the selected date`, onclick: () => jumpToCourse(p.course_key, p.course) }, h("i"), p.course),
           pip(p, "lecture"), pip(p, "exercise"), pip(p, "extension")])),
-      h("p", { class: "muted small prog-note" }, "点课程名跳到所选日期的任务；圆点按该周完成比例填满，鼠标停在上面能看到几项。")));
+      h("p", { class: "muted small prog-note" }, "Select a course to see its tasks. Hover over the progress markers for counts.")));
   }
   const debts = ((plan.debt && plan.debt.by_course) || []).filter(d => d && d.hours > 0);
   if (debts.length) {
     const most = Math.max(...debts.map(d => d.hours));
-    aside.append(h("div", { class: "pcard" }, h("h3", null, `累计待补明细 · 共 ${plan.debt.total_hours ?? ""} 小时`),
+    aside.append(h("div", { class: "pcard" }, h("h3", null, `Carryover details · ${plan.debt.total_hours ?? "—"} h`),
       debts.map(d => {
         const fill = h("i");
         fill.style.width = Math.max(4, d.hours / most * 100) + "%";
         return h("div", { class: "debt-row " + courseClass(d.course_key) }, h("span", null, d.course),
           h("span", { class: "track" }, fill), h("b", null, String(d.hours)));
       }),
-      h("p", { class: "muted small prog-note" }, "统计所选日期之前的必做原项，重复顺延不重复计算。课程内数字只表示该组的剩余工作量。")));
+      h("p", { class: "muted small prog-note" }, "Totals count outstanding required work once per original task.")));
   }
   const feedback = plan.learning_feedback;
   if (feedback && feedback.courses && feedback.courses.length) {
-    aside.append(h("div", { class: "pcard" }, h("h3", null, "近七天学习反馈"),
-      feedback.courses.map(c => h("p", { class: "small" }, c.course || c.course_key, "：", `${c.observations} 次反馈`,
-        c.difficult ? `，${c.difficult} 次觉得吃力或没懂` : "",
-        c.suggested_time_factor ? `；同类任务可参考约 ${c.suggested_time_factor} 倍原估时` : "")),
-      h("p", { class: "muted small" }, "只作下次计划参考，课程比例与每日预算不变。")));
+    aside.append(h("div", { class: "pcard" }, h("h3", null, "Study feedback from the last seven days"),
+      feedback.courses.map(c => h("p", { class: "small" }, c.course || c.course_key, " · ", countText(c.observations, "response"),
+        c.difficult ? `, ${c.difficult} marked difficult or not understood` : "",
+        c.suggested_time_factor ? `· allow about ${c.suggested_time_factor}× the original estimate for similar tasks` : "")),
+      h("p", { class: "muted small" }, "Use these estimates when reviewing the next plan.")));
   }
   return aside;
 }
@@ -1104,8 +1117,8 @@ function planAside(plan, today) {
 // counts down from the server's timestamps, so reloads, other pages, closed tabs and sleep
 // never lose or double a record. Title and the sidebar badge show the time on every page.
 
-const MODE_NAMES = { focus: "专注", stopwatch: "正计时", short: "短休息", long: "长休息" };
-const REASONS = [["phone", "手机"], ["social", "社交媒体"], ["tired", "疲劳"], ["errand", "临时事务"], ["other", "其他"]];
+const MODE_NAMES = { focus: "Focus", stopwatch: "Stopwatch", short: "Short break", long: "Long break" };
+const REASONS = [["phone", "Phone"], ["social", "Social media"], ["tired", "Fatigue"], ["errand", "Errand"], ["other", "Other"]];
 const REASON_NAMES = Object.fromEntries(REASONS);
 const STOPWATCH_LIMIT = 3 * 3600;
 const BASE_TITLE = document.title;
@@ -1120,16 +1133,16 @@ function clockText(seconds) {
 }
 function durText(seconds) {
   const m = Math.floor((Number(seconds) || 0) / 60);  // never claim a minute that was not reached
-  if (m < 1) return seconds > 0 ? "不到 1 分钟" : "0 分钟";
-  if (m < 60) return `${m} 分钟`;
-  return m % 60 ? `${Math.floor(m / 60)} 小时 ${m % 60} 分` : `${m / 60} 小时`;
+  if (m < 1) return seconds > 0 ? "Under 1 min" : "0 min";
+  if (m < 60) return `${m} min`;
+  return m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`;
 }
 // [number, unit] for the big digits of a stat card.
 function durParts(seconds) {
   const s = Number(seconds) || 0;
-  if (s < 3600) return [String(Math.round(s / 60)), "分钟"];
+  if (s < 3600) return [String(Math.round(s / 60)), "min"];
   const hours = s / 3600;
-  return [String(hours >= 100 ? Math.round(hours) : Math.round(hours * 10) / 10), "小时"];
+  return [String(hours >= 100 ? Math.round(hours) : Math.round(hours * 10) / 10), "h"];
 }
 function clockOf(iso) { return timeLabel(new Date(iso)); }
 
@@ -1185,10 +1198,10 @@ function timerTick() {
   } else {
     const remaining = timerRemaining();
     const text = clockText(a.mode === "stopwatch" ? timerElapsed() : remaining);
-    document.title = `${a.paused ? "⏸ " : ""}${text} ${MODE_NAMES[a.mode]} · TUM 小助理`;
+    document.title = `${a.paused ? "⏸ " : ""}${text} ${MODE_NAMES[a.mode]} · TUM Study Helper`;
     if (badge) {
       badge.hidden = false;
-      badge.textContent = (a.paused ? "暂停 " : "") + text;
+      badge.textContent = (a.paused ? "Paused " : "") + text;
       badge.classList.toggle("brk", isBreak(a.mode));
     }
     if (!a.paused && remaining <= 0) timerSettle();
@@ -1203,14 +1216,14 @@ function timerEvent(event) {
     const s = event.session;
     const what = s.task && (s.task.title || s.task.course) ? " · " + (s.task.title || s.task.course) : "";
     if (s.kind === "stopwatch") {
-      toast(`正计时已满 3 小时，自动停止并记录了 ${durText(s.focus_seconds)}。`);
+      toast(`The stopwatch stopped at its 3-hour limit and saved ${durText(s.focus_seconds)}.`);
     } else if (fresh) {
-      alertUser("🍅 番茄完成", `专注了 ${durText(s.focus_seconds)}${what}。` + (timer.state.active ? "休息开始。" : "休息一下吧。"));
+      alertUser("Focus session complete", `${durText(s.focus_seconds)} of focus${what}.` + (timer.state.active ? "Your break has started." : "Take a short break."));
     } else {
-      toast(`你不在的时候，${clockOf(s.end)} 完成了一个番茄（${durText(s.focus_seconds)}${what}），已记录。`);
+      toast(`Saved a focus session completed at ${clockOf(s.end)} (${durText(s.focus_seconds)}${what}).`);
     }
   } else if (fresh) {
-    alertUser("休息结束", "可以开始下一个番茄了。");
+    alertUser("Break complete", "Ready for the next focus session.");
     if (timer.state.settings.auto_focus && !timer.state.active && timerNow() - ended < 15000) {
       timerAction({ action: "start", mode: "focus", task: timer.state.last_task || {} }).catch(e => toast(e.message, true));
     }
@@ -1223,7 +1236,7 @@ function alertUser(title, body) {
   if (settings.notify && "Notification" in window && Notification.permission === "granted") {
     try { new Notification(title, { body, icon: "icon.png", tag: "tum-focus" }); } catch (e) { /* the toast still shows */ }
   }
-  toast(`${title}：${body}`);
+  toast(`${title} · ${body}`);
 }
 
 // Three soft rising notes, generated (no sound files to load).
@@ -1261,7 +1274,7 @@ document.addEventListener("visibilitychange", () => {
 // ---------------------------------------------------------------- courses for focus records
 // The course map's folder names ("INHN0002 Fundamentals of Programming") give short English names.
 
-const EXTRA_COURSES = [["research", "科研"], ["other", "其他"]];
+const EXTRA_COURSES = [["research", "Research"], ["other", "Other"]];
 let courseChoices = null;
 async function focusCourses() {
   if (courseChoices) return courseChoices;
@@ -1281,10 +1294,10 @@ async function focusCourses() {
   courseChoices = { names, active };
   return courseChoices;
 }
-function courseName(names, key, fallback) { return names.get(key || "other") || fallback || key || "其他"; }
+function courseName(names, key, fallback) { return names.get(key || "other") || fallback || key || "Other"; }
 
-function courseSelect(choices, value, blank = "选择课程…") {
-  const select = h("select", { class: "field", "aria-label": "课程" }, h("option", { value: "" }, blank),
+function courseSelect(choices, value, blank = "Select a course…") {
+  const select = h("select", { class: "field", "aria-label": "Course" }, h("option", { value: "" }, blank),
     choices.active.map(([key, name]) => h("option", { value: key }, name)));
   if (value && !choices.active.some(([key]) => key === value)) select.append(h("option", { value }, courseName(choices.names, value)));
   select.value = value || "";
@@ -1292,13 +1305,13 @@ function courseSelect(choices, value, blank = "选择课程…") {
 }
 
 // What the next or running focus is about: a course (clicking it again clears it) plus optional free text.
-// A task sent here from a plan page ("专注这项") keeps its plan link while its course stays selected.
+// A task sent here from a plan page keeps its plan link while its course stays selected.
 async function taskPicker() {
   const choices = await focusCourses();
   let chosen = "";
   let linked = null;
   const chips = h("div", { class: "course-chips", role: "group", "aria-labelledby": "focus-picker-label" });
-  const title = h("input", { class: "field", maxlength: "120", placeholder: "具体在做什么（可选）", "aria-label": "具体内容" });
+  const title = h("input", { class: "field", maxlength: "120", placeholder: "What are you working on? (optional)", "aria-label": "Task details" });
   const current = () => {
     const task = { title: title.value.trim() || null };
     if (!chosen) return task;
@@ -1345,7 +1358,7 @@ async function taskPicker() {
   };
   mark();
   const element = h("div", { class: "picker focus-picker", id: "focus-picker" },
-    h("div", { class: "picker-label", id: "focus-picker-label" }, "专注于"), chips, title);
+    h("div", { class: "picker-label", id: "focus-picker-label" }, "Focus on"), chips, title);
   return { element, set, current, editing: () => document.activeElement === title };
 }
 
@@ -1391,32 +1404,32 @@ function focusPage(picker) {
 
   const clock = h("div", { class: "clock", role: "timer", "aria-live": "off" });
   const label = h("div", { class: "clock-label" });
-  const modes = h("div", { class: "seg modes", role: "group", "aria-label": "计时模式" });
-  const lengths = h("div", { class: "seg lengths", role: "group", "aria-label": "专注时长" });
+  const modes = h("div", { class: "seg modes", role: "group", "aria-label": "Timer mode" });
+  const lengths = h("div", { class: "seg lengths", role: "group", "aria-label": "Focus duration" });
   const controls = h("div", { class: "controls" });
   const cycle = h("div", { class: "cycle" });
-  // The chosen course: the picker while it can be chosen, one line while a focus runs (with 更改 to reopen it).
+  // The chosen course: the picker while it can be chosen, one line while a focus runs (with Change to reopen it).
   let changing = false;
   const taskText = h("span", { class: "task-text" });
   const changeButton = h("button", { type: "button", class: "btn ghost tiny task-change", "aria-controls": "focus-picker",
     onclick: () => { changing = !changing; render(); } });
   const taskLine = h("div", { class: "task-line" }, taskText, changeButton);
-  const card = h("section", { class: "timer-card", "aria-label": "番茄钟" },
+  const card = h("section", { class: "timer-card", "aria-label": "Focus timer" },
     h("div", { class: "timer-head" }, modes, lengths),
     h("div", { class: "dial" }, ring, h("div", { class: "dial-text" }, clock, label)), taskLine, picker.element, controls, cycle,
     h("div", { class: "timer-foot" },
-      button("全屏专注", () => toggleZen(), "btn ghost tiny zen-toggle"),
-      button("设置", () => focusSettings(), "btn ghost tiny")));
+      button("Full screen", () => toggleZen(), "btn ghost tiny zen-toggle"),
+      button("Settings", () => focusSettings(), "btn ghost tiny")));
 
   const goalBox = h("div");
   const records = h("div");
   const pieBox = h("div");
   let pieKey = "";
   const aside = h("aside", { class: "focus-aside" },
-    h("div", { class: "pcard" }, h("h3", null, "今天"), goalBox),
-    h("div", { class: "pcard" }, h("h3", null, "今天的记录"), records,
-      h("p", { class: "small" }, h("a", { href: "#/stats" }, "查看全部专注统计"))),
-    h("div", { class: "pcard focus-pie-card" }, h("h3", null, "今天专注占比"), pieBox));
+    h("div", { class: "pcard" }, h("h3", null, "Today"), goalBox),
+    h("div", { class: "pcard" }, h("h3", null, "Today's sessions"), records,
+      h("p", { class: "small" }, h("a", { href: "#/stats" }, "View all focus stats"))),
+    h("div", { class: "pcard focus-pie-card" }, h("h3", null, "Today's focus by course"), pieBox));
 
   const shownMode = () => (timer.state.active ? timer.state.active.mode : timer.mode || timer.state.next_mode || "focus");
   const fullSeconds = mode => mode === "stopwatch" ? 0 : timer.state.settings[mode + "_minutes"] * 60;
@@ -1456,13 +1469,13 @@ function focusPage(picker) {
     lengths.hidden = !!a || mode !== "focus";
     // Narrow cards show only the number ("25"); the button's name always says the full length.
     lengths.replaceChildren(...[...new Set([...FOCUS_LENGTHS, current])].sort((x, y) => x - y).map(m => {
-      const text = m === 60 ? "1 小时" : `${m} 分钟`;
+      const text = m === 60 ? "1 h" : `${m} min`;
       return h("button", { type: "button", class: m === current ? "on" : "", "aria-pressed": String(m === current),
         "aria-label": text, onclick: () => setFocusLength(m) },
         h("span", { class: "len-wide" }, text), h("span", { class: "len-narrow" }, String(m)));
-    }), h("button", { type: "button", onclick: () => customFocusLength(current) }, "自定义…"));
-    label.textContent = a ? (a.paused ? "已暂停" : MODE_NAMES[a.mode] + "中")
-      : mode === "stopwatch" ? "正计时，最长 3 小时" : `${MODE_NAMES[mode]} ${s.settings[mode + "_minutes"]} 分钟`;
+    }), h("button", { type: "button", onclick: () => customFocusLength(current) }, "Custom…"));
+    label.textContent = a ? (a.paused ? "Paused" : MODE_NAMES[a.mode] + " in progress")
+      : mode === "stopwatch" ? "Stopwatch · 3 h limit" : `${MODE_NAMES[mode]} ${s.settings[mode + "_minutes"]} min`;
 
     const running = !!a && !isBreak(a.mode);
     if (!running) changing = false;
@@ -1470,15 +1483,15 @@ function focusPage(picker) {
     const named = task && (task.title || task.course);
     card.dataset.picker = !isBreak(mode) && (!running || changing) ? "open" : "closed";
     card.dataset.line = isBreak(mode) || running ? "show" : "hide";
-    taskText.replaceChildren(isBreak(mode) ? h("span", { class: "muted" }, "离开屏幕，喝点水，活动一下。")
+    taskText.replaceChildren(isBreak(mode) ? h("span", { class: "muted" }, "Step away from the screen, get some water, and stretch.")
       : named ? h("span", { class: "task-chip " + courseClass(task.course_key) }, h("i"), [task.course, task.title].filter(Boolean).join(" · "))
-      : h("span", { class: "muted" }, "没有选择课程"));
+      : h("span", { class: "muted" }, "No course selected"));
     changeButton.hidden = !running;
-    changeButton.textContent = changing ? "收起" : "更改";
+    changeButton.textContent = changing ? "Close picker" : "Change";
     changeButton.setAttribute("aria-expanded", String(changing));
     if (!picker.editing()) picker.set(currentTask());
 
-    const startButton = button(`开始${MODE_NAMES[mode]}`, async () => {
+    const startButton = button(`Start ${MODE_NAMES[mode].toLowerCase()}`, async () => {
       primeAlerts();
       try { await timerAction({ action: "start", mode, task: isBreak(mode) ? {} : currentTask() }); timer.mode = null; }
       catch (e) { toast(e.message, true); }
@@ -1486,21 +1499,21 @@ function focusPage(picker) {
     const act = (text, body, cls = "btn big") => button(text, () => timerAction(body).catch(e => toast(e.message, true)), cls);
     if (!a) controls.replaceChildren(startButton);
     else if (isBreak(a.mode)) {
-      controls.replaceChildren(a.paused ? act("继续", { action: "resume" }, "btn primary big") : act("暂停", { action: "pause" }),
-        act("跳过休息", { action: "stop" }));
+      controls.replaceChildren(a.paused ? act("Resume", { action: "resume" }, "btn primary big") : act("Pause", { action: "pause" }),
+        act("Skip break", { action: "stop" }));
     } else {
-      controls.replaceChildren(a.paused ? act("继续", { action: "resume" }, "btn primary big") : act("暂停", { action: "pause" }),
-        button(a.mode === "stopwatch" ? "停止并记录" : "提前结束", () => stopFocus(), "btn big"),
-        button("放弃", () => discardFocus(), "btn ghost big"));
+      controls.replaceChildren(a.paused ? act("Resume", { action: "resume" }, "btn primary big") : act("Pause", { action: "pause" }),
+        button(a.mode === "stopwatch" ? "Stop and save" : "End early", () => stopFocus(), "btn big"),
+        button("Discard", () => discardFocus(), "btn ghost big"));
     }
     const every = s.settings.long_every;
     const done = s.today.cycle;
     const inRound = done % every || (done ? every : 0);
     cycle.replaceChildren(h("span", { class: "dots" }, Array.from({ length: every }, (_, i) => h("i", { class: i < inRound ? "on" : "" }))),
-      h("span", null, done ? `今天第 ${done} 个番茄已完成` : "今天还没有完成的番茄",
-        a ? "" : ` · 下一步：${MODE_NAMES[s.next_mode] || "专注"}`));
+      h("span", null, done ? `${countText(done, "session")} completed today` : "No completed sessions today",
+        a ? "" : ` · Next ${MODE_NAMES[s.next_mode] || "Focus"}`));
     records.replaceChildren(...(s.today.records.length ? s.today.records.map(r => recordLine(r, courseChoices && courseChoices.names))
-      : [h("p", { class: "muted small" }, "还没有记录。")]));
+      : [h("p", { class: "muted small" }, "No sessions yet.")]));
     pieKey = "";
     tickView();
   };
@@ -1520,13 +1533,13 @@ async function setFocusLength(minutes) {
 }
 
 async function customFocusLength(current) {
-  const input = h("input", { type: "number", class: "field num-field", step: "5", inputmode: "numeric", "aria-label": "专注分钟数" });
+  const input = h("input", { type: "number", class: "field num-field", step: "5", inputmode: "numeric", "aria-label": "Focus time (min)" });
   input.value = current;
-  const ok = await confirmDialog("自定义专注时长", [h("label", { class: "form-row inline" }, h("span", null, "每个番茄专注"),
-    h("span", null, input, " 分钟")), h("p", { class: "muted small" }, "1 到 180 分钟。之后开始的番茄都用这个时长，可以随时再改。")], "确定");
+  const ok = await confirmDialog("Custom focus duration", [h("label", { class: "form-row inline" }, h("span", null, "Focus duration"),
+    h("span", null, input, " min")), h("p", { class: "muted small" }, "Choose 1 to 180 minutes. This applies to future focus sessions.")], "Confirm");
   const minutes = Number(input.value);
   if (!ok) return;
-  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) { toast("时长请填 1 到 180 之间的整数分钟。", true); return; }
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 180) { toast("Enter a whole number from 1 to 180 minutes.", true); return; }
   setFocusLength(minutes);
 }
 
@@ -1535,9 +1548,9 @@ function renderGoal(box, state, live) {
   const seconds = state.today.focus_seconds + live;
   const bar = share => { const i = h("i"); i.style.width = Math.min(100, share * 100) + "%"; return h("div", { class: "bar" }, i); };
   box.replaceChildren(
-    h("div", { class: "goal-row" }, h("span", null, "番茄"), h("b", null, `${state.today.pomodoros} / ${goal.goal_pomodoros}`)),
+    h("div", { class: "goal-row" }, h("span", null, "Focus sessions"), h("b", null, `${state.today.pomodoros} / ${goal.goal_pomodoros}`)),
     bar(state.today.pomodoros / goal.goal_pomodoros),
-    h("div", { class: "goal-row" }, h("span", null, "专注时间"), h("b", null, `${durText(seconds)} / ${durText(goal.goal_minutes * 60)}`)),
+    h("div", { class: "goal-row" }, h("span", null, "Focus time"), h("b", null, `${durText(seconds)} / ${durText(goal.goal_minutes * 60)}`)),
     bar(seconds / (goal.goal_minutes * 60)));
 }
 
@@ -1555,7 +1568,7 @@ function todayPieSlices(state, live, names) {
     const t = task || {};
     const key = t.course_key ? "c:" + t.course_key : t.course ? "n:" + t.course : t.title ? "t:" + t.title : "none";
     const label = t.course_key ? (names ? courseName(names, t.course_key, t.course) : (t.course || t.course_key))
-      : (t.course || t.title || "未选课程");
+      : (t.course || t.title || "No course");
     const hit = groups.get(key) || { key, courseKey: t.course_key || "", label, seconds: 0 };
     hit.seconds += sec;
     groups.set(key, hit);
@@ -1607,8 +1620,8 @@ function renderTodayPie(box, state, live, names, prevKey) {
     box.replaceChildren(h("div", { class: "focus-pie is-empty" },
       h("div", { class: "pie-wrap" }, svg, h("span", { class: "pie-zero" }, "0%")),
       h("div", { class: "pie-meta" },
-        h("div", { class: "pie-total" }, h("span", { class: "k" }, "今日共专注"), h("b", { class: "pie-total-val" }, "0 分钟")),
-        h("p", { class: "muted small" }, "开始专注后自动按课程统计占比。"))));
+        h("div", { class: "pie-total" }, h("span", { class: "k" }, "Total focus today"), h("b", { class: "pie-total-val" }, "0 min")),
+        h("p", { class: "muted small" }, "Course breakdown appears after a focus session."))));
     return sig;
   }
 
@@ -1620,7 +1633,7 @@ function renderTodayPie(box, state, live, names, prevKey) {
     const ratio = s.seconds / sliceSum;
     const pctText = ratio * 100 < 1 ? "<1%" : `${Math.round(ratio * 100)}%`;
     s.pctText = pctText;
-    s.tip = `${s.label} · ${durText(s.seconds)}（${pctText}）`;
+    s.tip = `${s.label} · ${durText(s.seconds)} (${pctText})`;
     if (slices.length === 1) {
       const c = document.createElementNS(NS, "circle");
       for (const [k, v] of Object.entries({ cx: CX, cy: CY, r: R, class: "pie-slice " + s.cls, "data-tip": s.tip })) c.setAttribute(k, v);
@@ -1642,7 +1655,7 @@ function renderTodayPie(box, state, live, names, prevKey) {
   box.replaceChildren(h("div", { class: "focus-pie" },
     h("div", { class: "pie-wrap" }, svg),
     h("div", { class: "pie-meta" },
-      h("div", { class: "pie-total" }, h("span", { class: "k" }, "今日共专注"), h("b", { class: "pie-total-val" }, durText(total))),
+      h("div", { class: "pie-total" }, h("span", { class: "k" }, "Total focus today"), h("b", { class: "pie-total-val" }, durText(total))),
       h("div", { class: "pie-legend" }, slices.map(s => h("div", { class: "pie-row", "data-tip": s.tip },
         h("i", { class: "swatch " + s.cls }),
         h("span", { class: "name" }, s.label),
@@ -1652,17 +1665,17 @@ function renderTodayPie(box, state, live, names, prevKey) {
 }
 
 function recordStatus(r) {
-  if (r.kind === "manual") return chip("补录", "accent");
-  if (r.kind === "stopwatch") return chip(r.auto_stopped ? "正计时 · 自动停止" : "正计时");
-  if (r.completed) return chip("完成", "ok");
-  return chip("中断" + (r.reason ? " · " + REASON_NAMES[r.reason] : ""), "warn");
+  if (r.kind === "manual") return chip("Manual entry", "accent");
+  if (r.kind === "stopwatch") return chip(r.auto_stopped ? "Stopwatch · Auto-stopped" : "Stopwatch");
+  if (r.completed) return chip("Completed", "ok");
+  return chip("Interrupted" + (r.reason ? " · " + REASON_NAMES[r.reason] : ""), "warn");
 }
 
 function recordLine(r, names) {
   const task = r.task || {};
   return h("div", { class: "record " + courseClass(task.course_key) },
     h("span", { class: "when" }, `${clockOf(r.start)}–${clockOf(r.end)}`),
-    h("span", { class: "what" }, h("i"), task.title || (names ? courseName(names, task.course_key, task.course) : task.course) || "未指定任务",
+    h("span", { class: "what" }, h("i"), task.title || (names ? courseName(names, task.course_key, task.course) : task.course) || "Unnamed task",
       task.title && task.course ? h("small", null, task.course) : null),
     h("span", { class: "dur" }, durText(r.focus_seconds)), recordStatus(r));
 }
@@ -1672,27 +1685,27 @@ async function stopFocus() {
   if (!a) return;
   if (a.mode === "stopwatch") { timerAction({ action: "stop" }).catch(e => toast(e.message, true)); return; }
   const elapsed = timerElapsed();
-  const reason = h("select", { class: "field", "aria-label": "中断原因" }, h("option", { value: "" }, "不填写"),
+  const reason = h("select", { class: "field", "aria-label": "Interruption reason" }, h("option", { value: "" }, "Skip for now"),
     REASONS.map(([value, text]) => h("option", { value }, text)));
-  const ok = await confirmDialog("提前结束这个番茄？", [
-    h("p", null, `已专注 ${durText(elapsed)}。`, elapsed >= 60 ? "这段时间会记录下来，但不算完成的番茄。" : "不到 1 分钟，不会记录。"),
-    elapsed >= 60 ? h("label", { class: "form-row" }, "为什么中断（可选，用于统计）", reason) : null], "结束");
+  const ok = await confirmDialog("End this focus session early?", [
+    h("p", null, `Focus time so far · ${durText(elapsed)}.`, elapsed >= 60 ? "Time will count toward focus stats. Only full sessions count toward the session goal." : "The minimum time to save a session is 1 minute."),
+    elapsed >= 60 ? h("label", { class: "form-row" }, "Reason for ending early (optional)", reason) : null], "End session");
   if (!ok) return;
   try {
     const result = await timerAction({ action: "stop", reason: reason.value || null });
-    toast(result.saved ? `已记录 ${durText(result.saved.focus_seconds)}。` : "已结束，没有记录。");
+    toast(result.saved ? `Saved ${durText(result.saved.focus_seconds)}.` : "Session ended.");
   } catch (e) { toast(e.message, true); }
 }
 
 async function discardFocus() {
-  const ok = await confirmDialog("放弃这次计时？", h("p", null, "这次的时间不会记录。如果只是想提前结束并保留时间，请用“提前结束”。"), "放弃");
+  const ok = await confirmDialog("Discard this session?", h("p", null, "Choose End early to keep the time already spent."), "Discard");
   if (ok) timerAction({ action: "discard" }).catch(e => toast(e.message, true));
 }
 
 function toggleZen(force) {
   const on = force === undefined ? !document.body.classList.contains("zen") : force;
   document.body.classList.toggle("zen", on);
-  document.querySelectorAll(".zen-toggle").forEach(b => { b.textContent = on ? "退出全屏" : "全屏专注"; });
+  document.querySelectorAll(".zen-toggle").forEach(b => { b.textContent = on ? "Exit full screen" : "Full screen"; });
   try {
     if (on && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => null);
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => null);
@@ -1722,12 +1735,12 @@ async function focusSettings() {
     input.checked = s[key];
     return [key, input, h("label", { class: "form-row check" }, input, text)];
   };
-  const fields = [number("focus_minutes", "专注", "分钟"), number("short_minutes", "短休息", "分钟"),
-    number("long_minutes", "长休息", "分钟"), number("long_every", "每完成几个番茄长休息一次", "个"),
-    number("goal_pomodoros", "每日目标：番茄", "个"), number("goal_minutes", "每日目标：专注时间", "分钟"),
-    check("auto_break", "番茄结束后自动开始休息"), check("auto_focus", "休息结束后自动开始下一个番茄"),
-    check("sound", "结束时播放提示音"), check("notify", "结束时显示系统通知（第一次会询问浏览器权限）")];
-  const ok = await confirmDialog("番茄钟设置", h("div", { class: "settings-form" }, fields.map(f => f[2])), "保存");
+  const fields = [number("focus_minutes", "Focus", "min"), number("short_minutes", "Short break", "min"),
+    number("long_minutes", "Long break", "min"), number("long_every", "Focus sessions before a long break", "sessions"),
+    number("goal_pomodoros", "Daily focus session goal", "sessions"), number("goal_minutes", "Daily focus time goal", "min"),
+    check("auto_break", "Start breaks automatically"), check("auto_focus", "Start focus sessions automatically after breaks"),
+    check("sound", "Play a sound when the timer ends"), check("notify", "Show a browser notification when the timer ends")];
+  const ok = await confirmDialog("Focus timer settings", h("div", { class: "settings-form" }, fields.map(f => f[2])), "Save");
   if (!ok) return;
   const changes = {};
   for (const [key, input] of fields) {
@@ -1738,7 +1751,7 @@ async function focusSettings() {
   try {
     await timerCall("/focus/settings", { changes });
     if (changes.notify) primeAlerts();
-    toast("设置已保存。");
+    toast("Settings saved.");
   } catch (e) { toast(e.message, true); }
 }
 
@@ -1787,7 +1800,7 @@ function shareRows(rows) {
   }));
 }
 
-function weekdayDate(text) { const d = localDay(text); return `${d.getMonth() + 1}/${d.getDate()} ${WEEKDAYS[d.getDay()]}`; }
+function weekdayDate(text) { return DAY_WITH_DATE.format(localDay(text)); }
 
 function heatmap(data, onPick) {
   const goal = data.goal.goal_minutes * 60;
@@ -1803,7 +1816,7 @@ function heatmap(data, onPick) {
     day.setDate(start.getDate() + i);
     const iso = isoDate(day);
     const level = !seconds ? 0 : seconds < goal * 0.25 ? 1 : seconds < goal * 0.5 ? 2 : seconds < goal ? 3 : 4;
-    const text = `${weekdayDate(iso)} · ${seconds ? durText(seconds) : "没有专注"}`;
+    const text = `${weekdayDate(iso)} · ${seconds ? durText(seconds) : "No focus time"}`;
     const cell = h("button", { type: "button", class: "cell l" + level, "data-tip": text, "aria-label": text, onclick: () => onPick(iso) });
     cell.style.gridColumn = String(Math.floor(i / 7) + 1);
     cell.style.gridRow = String(i % 7 + 1);
@@ -1813,7 +1826,7 @@ function heatmap(data, onPick) {
       const column = Math.floor(i / 7) + 1;
       // A partial first month would collide with the next label: keep the later one.
       if (lastLabel && column - lastLabel.column < 3) lastLabel.span.remove();
-      const m = h("span", null, `${day.getMonth() + 1}月`);
+      const m = h("span", null, MONTH_SHORT.format(day));
       m.style.gridColumn = String(column);
       months.append(m);
       lastLabel = { column, span: m };
@@ -1821,8 +1834,8 @@ function heatmap(data, onPick) {
   });
   const scroller = h("div", { class: "heat-scroll" }, months, grid);
   requestAnimationFrame(() => { scroller.scrollLeft = scroller.scrollWidth; });
-  return [scroller, h("div", { class: "heat-legend" }, "少", [0, 1, 2, 3, 4].map(l => h("i", { class: "cell l" + l })), "多",
-    h("span", { class: "muted" }, ` · 最深的格子 = 当天达到 ${durText(goal)} 目标`))];
+  return [scroller, h("div", { class: "heat-legend" }, "Less", [0, 1, 2, 3, 4].map(l => h("i", { class: "cell l" + l })), "More",
+    h("span", { class: "muted" }, ` · Darkest cells meet the ${durText(goal)} daily goal`))];
 }
 
 // ---------------------------------------------------------------- page: focus statistics
@@ -1830,23 +1843,23 @@ function heatmap(data, onPick) {
 let statsPeriod = "week";
 let statsAnchor = null;
 let statsCustom = { start: "", end: "" };
-const PERIODS = [["day", "日"], ["week", "周"], ["month", "月"], ["year", "年"], ["custom", "自定义"]];
-const PREVIOUS_NAMES = { day: "前一天", week: "上周", month: "上个月", year: "去年", custom: "前一段" };
+const PERIODS = [["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"], ["custom", "Custom"]];
+const PREVIOUS_NAMES = { day: "the previous day", week: "the previous week", month: "the previous month", year: "the previous year", custom: "the previous period" };
 
 function viewStats(tab) {
-  const tabs = h("div", { class: "tabs" }, [["overview", "概览", "#/stats"], ["history", "记录", "#/stats/history"]].map(([key, text, href]) =>
+  const tabs = h("div", { class: "tabs" }, [["overview", "Overview", "#/stats"], ["history", "History", "#/stats/history"]].map(([key, text, href]) =>
     h("button", { type: "button", class: key === tab ? "on" : "", onclick: () => { location.hash = href; } }, text)));
   const body = h("div");
-  show(pageHead("专注统计", null, "暂停和休息不算专注；提前结束的番茄只记实际时长，不算完成的番茄。"), tabs, body);
+  show(pageHead("Focus stats", null, "Focus time counts active work. Only full focus sessions count as completed."), tabs, body);
   if (tab === "history") historyView(body); else statsView(body);
 }
 
 function rangeLabel(data) {
   const s = localDay(data.start);
   if (data.period === "day") return planDayLabel(data.start, data.today);
-  if (data.period === "month") return `${s.getFullYear()} 年 ${s.getMonth() + 1} 月`;
-  if (data.period === "year") return `${s.getFullYear()} 年`;
-  return `${shortDate(data.start)} – ${shortDate(data.end)}` + (data.period === "custom" ? `（${s.getFullYear()}）` : "");
+  if (data.period === "month") return MONTH_YEAR.format(s);
+  if (data.period === "year") return String(s.getFullYear());
+  return `${shortDate(data.start)} – ${shortDate(data.end)}` + (data.period === "custom" ? ` (${s.getFullYear()})` : "");
 }
 
 function shiftAnchor(data, step) {
@@ -1869,9 +1882,9 @@ function statsView(body) {
   append(body, [toolbar, content]);
   if (statsPeriod === "custom") {
     const today = isoDate(new Date());
-    const from = h("input", { type: "date", class: "field", value: statsCustom.start || shiftDays(today, -29), "aria-label": "开始日期" });
-    const to = h("input", { type: "date", class: "field", value: statsCustom.end || today, "aria-label": "结束日期" });
-    nav.append(from, "–", to, button("查看", () => { statsCustom = { start: from.value, end: to.value }; rerender(); }, "btn tiny"));
+    const from = h("input", { type: "date", class: "field", value: statsCustom.start || shiftDays(today, -29), "aria-label": "Start date" });
+    const to = h("input", { type: "date", class: "field", value: statsCustom.end || today, "aria-label": "End date" });
+    nav.append(from, "–", to, button("View", () => { statsCustom = { start: from.value, end: to.value }; rerender(); }, "btn tiny"));
     statsCustom = { start: from.value, end: to.value };
   }
   const query = statsPeriod === "custom"
@@ -1885,7 +1898,7 @@ function statsView(body) {
       append(nav, [button("‹", () => go(data.period, shiftAnchor(data, -1)), "btn tiny"),
         h("span", { class: "range" }, rangeLabel(data)),
         data.end < data.today ? button("›", () => go(data.period, shiftAnchor(data, 1)), "btn tiny") : null,
-        isNow ? null : button("回到现在", () => go(data.period, null), "btn tiny")]);
+        isNow ? null : button("Current period", () => go(data.period, null), "btn tiny")]);
     }
     return statsBody(data, choices.names, go);
   }, "stats:" + query);
@@ -1895,79 +1908,79 @@ function shiftDays(iso, days) { const d = localDay(iso); d.setDate(d.getDate() +
 
 function statsBody(data, names, go) {
   if (!data.overall.focus_seconds) {
-    return h("div", { class: "welcome" }, notice("还没有专注记录。", "info"),
-      h("p", null, "到", h("a", { href: "#/focus" }, "番茄钟"), "开始第一个番茄；忘了计时的学习可以在“记录”里补录。"));
+    return h("div", { class: "welcome" }, notice("No focus history yet.", "info"),
+      h("p", null, "Start a session with the ", h("a", { href: "#/focus" }, "focus timer"), " or add a past session under History."));
   }
   const k = data.kpis;
   const card = (key, [value, unit], sub, cls = "") => h("div", { class: "stat " + cls }, h("div", { class: "k" }, key),
     h("div", { class: "v" }, value, h("small", null, unit)), sub ? h("div", { class: "sub-k" }, sub) : null);
   const diff = k.focus_seconds - k.previous_seconds;
   const compare = k.previous_seconds || k.focus_seconds
-    ? `比${PREVIOUS_NAMES[data.period]}${diff >= 0 ? "多" : "少"} ${durText(Math.abs(diff))}` : null;
-  const rate = k.completion_rate === null ? null : `完成率 ${Math.round(k.completion_rate * 100)}%`;
+    ? `${durText(Math.abs(diff))} ${diff >= 0 ? "more" : "less"} than ${PREVIOUS_NAMES[data.period]}` : null;
+  const rate = k.completion_rate === null ? null : `${Math.round(k.completion_rate * 100)}% completion`;
   const parts = [h("section", { class: "stats" },
-    card("专注时间", durParts(k.focus_seconds), compare),
-    card("完成的番茄", [String(k.pomodoros), "个"], [rate, k.interrupted ? `中断 ${k.interrupted} 次` : null].filter(Boolean).join(" · ") || null),
+    card("Focus time", durParts(k.focus_seconds), compare),
+    card("Completed focus sessions", [String(k.pomodoros), "sessions"], [rate, k.interrupted ? `${countText(k.interrupted, "interruption")}` : null].filter(Boolean).join(" · ") || null),
     data.period === "day"
-      ? card("专注次数", [String(k.sessions), "次"], "番茄与正计时，不含补录")
-      : card("日均专注", durParts(k.avg_active_day), `按有专注的 ${k.active_days} 天平均（共 ${k.days} 天）`),
-    card("最长一次", durParts(k.longest_seconds),
-      data.period !== "day" && k.best_day ? `最多的一天：${shortDate(k.best_day)} · ${durText(k.best_day_seconds)}` : null))];
+      ? card("Sessions logged", [String(k.sessions), "sessions"], "Focus and stopwatch sessions")
+      : card("Average daily focus", durParts(k.avg_active_day), `Average over ${countText(k.active_days, "active day")} out of ${k.days}`),
+    card("Longest session", durParts(k.longest_seconds),
+      data.period !== "day" && k.best_day ? `Most active day · ${shortDate(k.best_day)} · ${durText(k.best_day_seconds)}` : null))];
 
-  const title = data.period === "day" ? "每小时专注" : data.period === "year" ? "每月专注" : "每天专注";
+  const title = data.period === "day" ? "Focus by hour" : data.period === "year" ? "Focus by month" : "Focus by day";
   const few = data.buckets.length <= 7;
   const trend = columnChart(data.buckets, {
     label: (b, i) => data.period === "day" ? (i % 3 === 0 ? String(i) : "")
-      : data.period === "year" ? `${Number(b.key.slice(5))}月`
+      : data.period === "year" ? MONTH_SHORT.format(localDay(b.key + "-01"))
       : few ? WEEKDAYS[localDay(b.key).getDay()] : (i === 0 || localDay(b.key).getDate() % 5 === 0 ? String(localDay(b.key).getDate()) : ""),
-    tip: b => (data.period === "day" ? `${b.key}:00–${Number(b.key) + 1}:00` : data.period === "year" ? `${b.key.slice(0, 4)} 年 ${Number(b.key.slice(5))} 月` : weekdayDate(b.key))
-      + ` · ${b.seconds ? durText(b.seconds) : "没有专注"}` + (b.pomodoros ? ` · ${b.pomodoros} 个番茄` : ""),
+    tip: b => (data.period === "day" ? `${b.key}:00–${Number(b.key) + 1}:00` : data.period === "year" ? MONTH_YEAR.format(localDay(b.key + "-01")) : weekdayDate(b.key))
+      + ` · ${b.seconds ? durText(b.seconds) : "No focus time"}` + (b.pomodoros ? ` · ${countText(b.pomodoros, "session")}` : ""),
     onPick: data.period === "day" ? null : data.period === "year" ? b => go("month", b.key + "-01") : b => go("day", b.key),
     mark: b => b.key === data.today,
   });
   parts.push(h("div", { class: "pcard chart-card" }, h("h3", null, title,
-    data.period === "day" ? null : h("span", { class: "muted" }, " · 点柱子看那一" + (data.period === "year" ? "月" : "天"))), trend));
+    data.period === "day" ? null : h("span", { class: "muted" }, " · Select a bar for details")), trend));
 
   const row = [];
   if (data.period !== "day") {
     const peak = data.hours.indexOf(Math.max(...data.hours));
-    row.push(h("div", { class: "pcard chart-card" }, h("h3", null, "一天中的专注时段",
-      data.hours[peak] ? h("span", { class: "muted" }, ` · 最多在 ${peak}–${peak + 1} 点`) : null),
+    row.push(h("div", { class: "pcard chart-card" }, h("h3", null, "Focus by time of day",
+      data.hours[peak] ? h("span", { class: "muted" }, ` · Peak ${peak}:00–${peak + 1}:00`) : null),
       columnChart(data.hours.map((seconds, hour) => ({ key: String(hour), seconds })), {
         label: (b, i) => i % 6 === 0 ? String(i) : "",
-        tip: b => `${b.key}:00–${Number(b.key) + 1}:00 · ${b.seconds ? durText(b.seconds) : "没有专注"}` })));
+        tip: b => `${b.key}:00–${Number(b.key) + 1}:00 · ${b.seconds ? durText(b.seconds) : "No focus time"}` })));
   }
-  row.push(h("div", { class: "pcard" }, h("h3", null, "按课程"),
+  row.push(h("div", { class: "pcard" }, h("h3", null, "By course"),
     data.by_course.length ? shareRows(data.by_course.map(c => ({ name: courseName(names, c.course_key, c.course), value: c.seconds,
-      text: durText(c.seconds), cls: courseClass(c.course_key) }))) : h("p", { class: "muted small" }, "这段时间没有专注。")));
+      text: durText(c.seconds), cls: courseClass(c.course_key) }))) : h("p", { class: "muted small" }, "No focus time in this period.")));
   parts.push(h("div", { class: "chart-row" }, row));
 
   const interrupted = Object.entries(data.reasons).sort((a, b) => b[1] - a[1]);
   parts.push(h("div", { class: "chart-row" },
-    h("div", { class: "pcard" }, h("h3", null, "任务排行"),
+    h("div", { class: "pcard" }, h("h3", null, "Top tasks"),
       data.by_task.length ? h("ol", { class: "rank" }, data.by_task.map(t => h("li", { class: courseClass(t.course_key) },
-        h("span", { class: "what" }, h("i"), t.title || "（没写具体任务）",
-          h("small", null, courseName(names, t.course_key, t.course), ` · ${t.sessions} 次`)),
-        h("b", null, durText(t.seconds))))) : h("p", { class: "muted small" }, "这段时间没有专注。")),
-    h("div", { class: "pcard" }, h("h3", null, "中断原因"),
-      interrupted.length ? shareRows(interrupted.map(([reason, count]) => ({ name: REASON_NAMES[reason] || "没填原因",
-        value: count, text: `${count} 次`, dot: false, cls: "neutral" })))
-        : h("p", { class: "muted small" }, "这段时间没有提前结束的番茄。"),
-      h("p", { class: "muted small" }, "提前结束番茄时可以选原因；之后也能在“记录”里补填。"))));
+        h("span", { class: "what" }, h("i"), t.title || "Untitled task",
+          h("small", null, courseName(names, t.course_key, t.course), ` · ${countText(t.sessions, "session")}`)),
+        h("b", null, durText(t.seconds))))) : h("p", { class: "muted small" }, "No focus time in this period.")),
+    h("div", { class: "pcard" }, h("h3", null, "Interruption reason"),
+      interrupted.length ? shareRows(interrupted.map(([reason, count]) => ({ name: REASON_NAMES[reason] || "No reason given",
+        value: count, text: countText(count, "interruption"), dot: false, cls: "neutral" })))
+        : h("p", { class: "muted small" }, "No sessions ended early in this period."),
+      h("p", { class: "muted small" }, "Add an interruption reason when ending a session or from History."))));
 
   if (data.records) {
-    parts.push(h("div", { class: "pcard" }, h("h3", null, "这一天的记录"),
-      data.records.length ? data.records.map(r => recordLine(r, names)) : h("p", { class: "muted small" }, "这一天没有记录。")));
+    parts.push(h("div", { class: "pcard" }, h("h3", null, "Sessions for this day"),
+      data.records.length ? data.records.map(r => recordLine(r, names)) : h("p", { class: "muted small" }, "No sessions for this day.")));
   }
 
   const o = data.overall;
-  parts.push(h("div", { class: "pcard" }, h("h3", null, "最近一年"), heatmap(data, day => go("day", day)),
+  parts.push(h("div", { class: "pcard" }, h("h3", null, "Past year"), heatmap(data, day => go("day", day)),
     h("div", { class: "overall" },
-      h("div", null, h("b", null, durText(o.focus_seconds)), h("span", null, "累计专注")),
-      h("div", null, h("b", null, String(o.pomodoros)), h("span", null, "累计番茄")),
-      h("div", null, h("b", null, `${o.streak} 天`), h("span", null, `连续专注（最长 ${o.best_streak} 天）`)),
-      h("div", null, h("b", null, `${o.goal_streak} 天`), h("span", null, `连续达标（最长 ${o.best_goal_streak} 天）`)),
-      h("div", null, h("b", null, durText(o.avg_active_day)), h("span", null, `日均（${o.active_days} 个有专注的日子）`)))));
+      h("div", null, h("b", null, durText(o.focus_seconds)), h("span", null, "Total focus time")),
+      h("div", null, h("b", null, String(o.pomodoros)), h("span", null, "Total focus sessions")),
+      h("div", null, h("b", null, countText(o.streak, "day")), h("span", null, `Focus streak · Best ${countText(o.best_streak, "day")}`)),
+      h("div", null, h("b", null, countText(o.goal_streak, "day")), h("span", null, `Goal streak · Best ${countText(o.best_goal_streak, "day")}`)),
+      h("div", null, h("b", null, durText(o.avg_active_day)), h("span", null, `Daily average across ${countText(o.active_days, "active day")}`)))));
   return parts;
 }
 
@@ -1978,10 +1991,10 @@ let historyFilter = { start: "", end: "", course: "", q: "" };
 async function historyView(body) {
   const choices = await focusCourses();
   const today = isoDate(new Date());
-  const from = h("input", { type: "date", class: "field", value: historyFilter.start || shiftDays(today, -29), "aria-label": "开始日期" });
-  const to = h("input", { type: "date", class: "field", value: historyFilter.end || today, "aria-label": "结束日期" });
-  const course = courseSelect(choices, historyFilter.course, "全部课程");
-  const q = h("input", { type: "search", class: "field", placeholder: "搜索任务或备注", value: historyFilter.q, "aria-label": "搜索" });
+  const from = h("input", { type: "date", class: "field", value: historyFilter.start || shiftDays(today, -29), "aria-label": "Start date" });
+  const to = h("input", { type: "date", class: "field", value: historyFilter.end || today, "aria-label": "End date" });
+  const course = courseSelect(choices, historyFilter.course, "All courses");
+  const q = h("input", { type: "search", class: "field", placeholder: "Search tasks or notes", value: historyFilter.q, "aria-label": "Search" });
   const list = h("div");
   const refresh = () => {
     historyFilter = { start: from.value, end: to.value, course: course.value, q: q.value.trim() };
@@ -1990,20 +2003,20 @@ async function historyView(body) {
   };
   q.addEventListener("keydown", e => { if (e.key === "Enter") refresh(); });
   const file = h("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: () => importRecords(file, refresh) });
-  append(body, [h("div", { class: "toolbar filters" }, from, "–", to, course, q, button("查询", refresh, "btn"),
+  append(body, [h("div", { class: "toolbar filters" }, from, "–", to, course, q, button("Filter", refresh, "btn"),
     h("span", { class: "grow" }),
-    button("补录…", () => addRecord(choices, refresh), "btn"),
-    button("导出备份", exportRecords, "btn ghost"),
-    button("导入…", () => file.click(), "btn ghost"), file), list]);
+    button("Add session…", () => addRecord(choices, refresh), "btn"),
+    button("Export backup", exportRecords, "btn ghost"),
+    button("Import…", () => file.click(), "btn ghost"), file), list]);
   refresh();
 }
 
 function historyTable(result, choices, refresh) {
-  if (!result.records.length) return empty("这段时间没有专注记录。");
-  return [h("p", { class: "muted small" }, `共 ${result.records.length} 条，合计 ${durText(result.total_seconds)}`,
-      result.truncated ? "（只显示最近 500 条，请缩小日期范围）" : ""),
+  if (!result.records.length) return empty("No focus history in this period.");
+  return [h("p", { class: "muted small" }, `${countText(result.records.length, "session")} · ${durText(result.total_seconds)} total`,
+      result.truncated ? " (Showing the latest 500. Narrow the date range to see older sessions.)" : ""),
     h("div", { class: "table-wrap" }, h("table", { class: "records" },
-      h("thead", null, h("tr", null, ["日期", "时间", "专注", "课程", "任务", "状态", ""].map(t => h("th", null, t)))),
+      h("thead", null, h("tr", null, ["Date", "Time", "Focus", "Course", "Task", "Status", ""].map(t => h("th", null, t)))),
       h("tbody", null, result.records.map(r => {
         const task = r.task || {};
         return h("tr", null,
@@ -2014,15 +2027,15 @@ function historyTable(result, choices, refresh) {
             courseName(choices.names, task.course_key, task.course))),
           h("td", null, task.title || h("span", { class: "muted" }, "—"), r.note ? h("div", { class: "muted small" }, r.note) : null),
           h("td", null, recordStatus(r)),
-          h("td", { class: "actions" }, button("编辑", () => editRecord(r, choices, refresh), "btn tiny"), " ",
-            button("删除", () => deleteRecord(r, refresh), "btn tiny ghost")));
+          h("td", { class: "actions" }, button("Edit", () => editRecord(r, choices, refresh), "btn tiny"), " ",
+            button("Delete", () => deleteRecord(r, refresh), "btn tiny ghost")));
       }))))];
 }
 
 function recordFields(choices, task = {}, note = "") {
   const course = courseSelect(choices, task.course_key);
-  const title = h("input", { class: "field", maxlength: "120", value: task.title || "", placeholder: "具体内容（可选）" });
-  const memo = h("textarea", { class: "field", maxlength: "500", rows: "2", placeholder: "备注（可选）" });
+  const title = h("input", { class: "field", maxlength: "120", value: task.title || "", placeholder: "Task details (optional)" });
+  const memo = h("textarea", { class: "field", maxlength: "500", rows: "2", placeholder: "Notes (optional)" });
   memo.value = note || "";
   const value = () => {
     const result = { title: title.value.trim() || null };
@@ -2031,8 +2044,8 @@ function recordFields(choices, task = {}, note = "") {
     return result;
   };
   return { value, note: () => memo.value.trim() || null,
-    rows: [h("label", { class: "form-row" }, "课程", course), h("label", { class: "form-row" }, "任务", title),
-           h("label", { class: "form-row" }, "备注", memo)] };
+    rows: [h("label", { class: "form-row" }, "Course", course), h("label", { class: "form-row" }, "Task", title),
+           h("label", { class: "form-row" }, "Notes", memo)] };
 }
 
 async function addRecord(choices, refresh) {
@@ -2041,13 +2054,13 @@ async function addRecord(choices, refresh) {
   const when = h("input", { type: "datetime-local", class: "field", value: `${isoDate(start)}T${timeLabel(start)}` });
   const minutes = h("input", { type: "number", class: "field num-field", value: "30", step: "5", inputmode: "numeric" });
   const fields = recordFields(choices, currentTask());
-  const ok = await confirmDialog("补录专注时间", [
-    h("p", { class: "muted small" }, "给忘了计时的学习补一条记录。补录会标为“补录”，计入专注时间，但不算番茄，也不能和已有记录重叠。"),
-    h("label", { class: "form-row" }, "开始时间", when), h("label", { class: "form-row" }, "时长（分钟）", minutes), fields.rows], "补录");
+  const ok = await confirmDialog("Add a past focus session", [
+    h("p", { class: "muted small" }, "Manually logged sessions count toward focus time. Choose a time that is clear of other sessions."),
+    h("label", { class: "form-row" }, "Start time", when), h("label", { class: "form-row" }, "Duration (min)", minutes), fields.rows], "Manual entry");
   if (!ok) return;
   try {
     await api("/focus/records", { start: when.value, minutes: Number(minutes.value), task: fields.value(), note: fields.note() });
-    toast("已补录。");
+    toast("Session added.");
     refresh();
   } catch (e) { toast(e.message, true); }
 }
@@ -2055,11 +2068,11 @@ async function addRecord(choices, refresh) {
 async function editRecord(record, choices, refresh) {
   const fields = recordFields(choices, record.task, record.note);
   const interrupted = record.kind === "pomodoro" && !record.completed;
-  const reason = h("select", { class: "field" }, h("option", { value: "" }, "不填写"), REASONS.map(([value, text]) => h("option", { value }, text)));
+  const reason = h("select", { class: "field" }, h("option", { value: "" }, "Skip for now"), REASONS.map(([value, text]) => h("option", { value }, text)));
   reason.value = record.reason || "";
-  const ok = await confirmDialog("编辑记录", [
-    h("p", { class: "muted small" }, `${weekdayDate(isoDate(new Date(record.start)))} ${clockOf(record.start)}–${clockOf(record.end)}，专注 ${durText(record.focus_seconds)}。时间不能改，需要的话删除后补录。`),
-    fields.rows, interrupted ? h("label", { class: "form-row" }, "中断原因", reason) : null], "保存");
+  const ok = await confirmDialog("Edit session", [
+    h("p", { class: "muted small" }, `${weekdayDate(isoDate(new Date(record.start)))} ${clockOf(record.start)}–${clockOf(record.end)}· ${durText(record.focus_seconds)} of focus. To change the time, delete this session and add a new one.`),
+    fields.rows, interrupted ? h("label", { class: "form-row" }, "Interruption reason", reason) : null], "Save");
   if (!ok) return;
   const changes = { task: fields.value(), note: fields.note() };
   if (interrupted) changes.reason = reason.value || null;
@@ -2070,12 +2083,12 @@ async function editRecord(record, choices, refresh) {
 }
 
 async function deleteRecord(record, refresh) {
-  const ok = await confirmDialog("删除这条记录？",
-    h("p", null, `${weekdayDate(isoDate(new Date(record.start)))} ${clockOf(record.start)}，${durText(record.focus_seconds)}。删除后统计里不再计算，无法恢复（导出过的备份里仍有）。`), "删除");
+  const ok = await confirmDialog("Delete this session?",
+    h("p", null, `${weekdayDate(isoDate(new Date(record.start)))} ${clockOf(record.start)}· ${durText(record.focus_seconds)} of focus. Deleting removes it from your stats.`), "Delete");
   if (!ok) return;
   try {
     await api("/focus/records/delete", { id: record.id, confirm: true });
-    toast("已删除。");
+    toast("Session deleted.");
     refresh();
   } catch (e) { toast(e.message, true); }
 }
@@ -2086,12 +2099,12 @@ async function exportRecords() {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: "application/json" }));
     const link = document.createElement("a");
     link.setAttribute("href", url);
-    link.setAttribute("download", `专注记录备份-${isoDate(new Date())}.json`);
+    link.setAttribute("download", `focus-history-backup-${isoDate(new Date())}.json`);
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    toast(`已导出 ${data.sessions.length} 条记录（在浏览器的下载文件夹里）。`);
+    toast(`Exported ${countText(data.sessions.length, "session")} to your downloads.`);
   } catch (e) { toast(e.message, true); }
 }
 
@@ -2100,15 +2113,15 @@ async function importRecords(input, refresh) {
   input.value = "";
   if (!chosen) return;
   let data;
-  try { data = JSON.parse(await chosen.text()); } catch (e) { toast("这个文件不是有效的 JSON。", true); return; }
+  try { data = JSON.parse(await chosen.text()); } catch (e) { toast("Choose a valid JSON backup file.", true); return; }
   const count = Array.isArray(data && data.sessions) ? data.sessions.length : 0;
-  const ok = await confirmDialog("导入专注记录？", [h("p", null, `文件：${chosen.name}，含 ${count} 条记录。`),
-    h("p", { class: "muted small" }, "只会添加新的记录；已有的（同一条，或时间重叠的）会跳过，不会覆盖或删除任何记录。")], "导入");
+  const ok = await confirmDialog("Import focus history?", [h("p", null, `${chosen.name} · ${countText(count, "session")}`),
+    h("p", { class: "muted small" }, "The import adds new sessions and skips duplicates or overlapping entries.")], "Import");
   if (!ok) return;
   try {
     const result = await api("/focus/import", { data, confirm: true });
     const i = result.imported;
-    toast(`导入完成：新增 ${i.added} 条，跳过 ${i.skipped} 条` + (i.invalid ? `，${i.invalid} 条格式不对` : "") + "。");
+    toast(`Import complete · ${i.added} added, ${i.skipped} skipped` + (i.invalid ? `, ${i.invalid} invalid` : "") + ".");
     refresh();
   } catch (e) { toast(e.message, true); }
 }
@@ -2118,35 +2131,35 @@ async function importRecords(input, refresh) {
 let courseWhich = "inprogress";
 function viewCourses() {
   const grid = h("div");
-  const names = { inprogress: "进行中", future: "将来", past: "已结束", all: "全部" };
+  const names = { inprogress: "Current", future: "Upcoming", past: "Past", all: "All" };
   const seg = h("div", { class: "seg" }, Object.entries(names).map(([key, label]) =>
     h("button", { type: "button", class: key === courseWhich ? "on" : "",
       onclick: () => { courseWhich = key; viewCourses(); } }, label)));
-  show(pageHead("课程", null, null, seg), grid);
+  show(pageHead("Courses", null, null, seg), grid);
   load(grid, async () => {
     const courses = await courseList(courseWhich);
-    if (!courses.length) return empty("这里没有课程。");
+    if (!courses.length) return empty("No courses in this view.");
     return h("div", { class: "grid" }, courses.map(course => h("div", {
       class: "card course-card", tabindex: "0", role: "link",
       onclick: () => { location.hash = "#/course/" + course.id; },
       onkeydown: e => { if (e.key === "Enter") location.hash = "#/course/" + course.id; },
     },
       h("div", { class: "title" }, course.local ? course.local.title : course.name),
-      h("div", { class: "muted small" }, `编号 ${course.id}`),
+      h("div", { class: "muted small" }, `ID ${course.id}`),
       h("div", null, course.local
         ? [chip(course.local.folder, "accent"), " ", course.local.artemis_id ? chip("Artemis", "ok") : null,
-           " ", course.local.completed ? chip("已完成", "ok") : null]
-        : chip("未在课程对照表中")))));
+           " ", course.local.completed ? chip("Completed", "ok") : null]
+        : chip("Missing from course map")))));
   });
 }
 
 // ---------------------------------------------------------------- page: course detail
 
 async function viewCourse(id, tab = "content") {
-  const head = h("div", null, h("h1", null, "课程 " + id));
+  const head = h("div", null, h("h1", null, "Course " + id));
   const tabs = h("div", { class: "tabs" });
   const body = h("div");
-  show(h("p", null, h("a", { href: "#/courses" }, "← 所有课程")), head, tabs, body);
+  show(h("p", null, h("a", { href: "#/courses" }, "← All courses")), head, tabs, body);
 
   let course = null;
   let entry = null;
@@ -2156,13 +2169,13 @@ async function viewCourse(id, tab = "content") {
     entry = map ? map.entries.find(e => e.moodle_id === id) : null;
   } catch (e) { /* the tab content will show the error */ }
   head.replaceChildren(
-    h("h1", null, entry ? entry.title : course ? course.name : "课程 " + id),
+    h("h1", null, entry ? entry.title : course ? course.name : "Course " + id),
     h("div", { class: "muted small" },
-      ["编号 " + id, entry && "本地：" + entry.course_dir].filter(Boolean).join(" · "), " ",
-      course ? external(course.url, "在 Moodle 打开 ↗") : null));
+      ["ID " + id, entry && "Local folder " + entry.course_dir].filter(Boolean).join(" · "), " ",
+      course ? external(course.url, "Open in Moodle ↗") : null));
 
-  const names = { content: "内容", assignments: "作业" };
-  if (entry && entry.artemis_id) names.artemis = "Artemis 课件";
+  const names = { content: "Content", assignments: "Assignments" };
+  if (entry && entry.artemis_id) names.artemis = "Artemis materials";
   for (const [key, label] of Object.entries(names)) {
     tabs.append(h("button", { type: "button", class: key === tab ? "on" : "",
       onclick: () => { location.hash = `#/course/${id}/${key}`; } }, label));
@@ -2174,11 +2187,11 @@ async function viewCourse(id, tab = "content") {
 
 async function contentView(id) {
   const activities = await api(`/courses/${id}/activities`);
-  if (!activities.length) return empty("这门课没有可见的内容。");
+  if (!activities.length) return empty("No visible content for this course.");
   const sections = new Map();
   for (const a of activities) {
     const key = a.section_number;
-    if (!sections.has(key)) sections.set(key, { title: a.section || `第 ${key} 节`, items: [] });
+    if (!sections.has(key)) sections.set(key, { title: a.section || `Section ${key}`, items: [] });
     sections.get(key).items.push(a);
   }
   return [...sections.values()].map((section, index) => h("details", { class: "section", open: index < 3 },
@@ -2189,29 +2202,29 @@ async function contentView(id) {
 function activityRow(a, courseId) {
   if (a.type === "label") {
     return h("div", { class: "activity label" + (a.available ? "" : " off") },
-      h("span", { class: "type" }, chip("说明")), h("span", { class: "name" }, a.name || "（空白说明）"));
+      h("span", { class: "type" }, chip("Note")), h("span", { class: "name" }, a.name || "Empty note"));
   }
   const row = h("div", { class: "activity" + (a.available ? "" : " off") });
   const files = h("div", { class: "files" });
   files.hidden = true;
   const actions = [];
-  if (!a.available) actions.push(chip("未开放", "warn"));
+  if (!a.available) actions.push(chip("Unavailable", "warn"));
   else if (a.url && (a.type === "resource" || a.type === "folder")) {
-    actions.push(button("文件", () => {
+    actions.push(button("Files", () => {
       files.hidden = !files.hidden;
       if (!files.hidden && !files.dataset.loaded) {
         files.dataset.loaded = "1";
         load(files, async () => {
           const list = await api("/files", { url: a.url });
-          if (!list.length) return h("div", { class: "muted small" }, "没有可下载的文件。");
+          if (!list.length) return h("div", { class: "muted small" }, "No files to download.");
           return list.map(file => h("div", { class: "file" },
             h("span", { class: "fname" }, file.name),
-            button("下载", () => downloadFile(file, courseId), "btn tiny")));
+            button("Download", () => downloadFile(file, courseId), "btn tiny")));
         });
       }
     }, "btn tiny"));
   } else if (a.url) {
-    actions.push(button("阅读", () => readPage(a.url, a.name, courseId), "btn tiny"));
+    actions.push(button("Read", () => readPage(a.url, a.name, courseId), "btn tiny"));
   }
   append(row, [
     h("span", { class: "type" }, chip(typeName(a.type), a.type === "assign" ? "accent" : "")),
@@ -2223,15 +2236,15 @@ function activityRow(a, courseId) {
   return row;
 }
 
-const SUBMISSION = { submitted: ["已提交", "ok"], draft: ["草稿", "warn"], new: ["未提交", "danger"], unknown: ["无法识别", ""] };
-const GRADING = { graded: ["已评分", "ok"], notgraded: ["未评分", ""], unknown: ["无法识别", ""] };
+const SUBMISSION = { submitted: ["Submitted", "ok"], draft: ["Draft", "warn"], new: ["Not submitted", "danger"], unknown: ["Unknown", ""] };
+const GRADING = { graded: ["Graded", "ok"], notgraded: ["Not graded", ""], unknown: ["Unknown", ""] };
 
 async function assignmentsView(id) {
   const rows = await api(`/courses/${id}/assignments`);
-  const intro = notice("作业页面的解析还没有用真实的 TUM 作业核对过；“无法识别”不代表没交，请以 Moodle 页面为准。", "warn");
-  if (!rows.length) return [intro, empty("这门课没有作业。")];
+  const intro = notice("Confirm submission and grading status in Moodle. This view has been tested with sample assignments.", "warn");
+  if (!rows.length) return [intro, empty("No assignments for this course.")];
   return [intro, h("div", { class: "table-wrap" }, h("table", null,
-    h("thead", null, h("tr", null, ["作业", "截止", "提交", "评分", "分数", ""].map(t => h("th", null, t)))),
+    h("thead", null, h("tr", null, ["Assignments", "Due", "Submission", "Grading", "Score", ""].map(t => h("th", null, t)))),
     h("tbody", null, rows.map(r => {
       const sub = SUBMISSION[r.submission] || SUBMISSION.unknown;
       const grade = GRADING[r.grading] || GRADING.unknown;
@@ -2239,44 +2252,44 @@ async function assignmentsView(id) {
       return h("tr", null,
         h("td", null, r.name, r.error ? h("div", { class: "small", style: null }, chip(r.error, "danger")) : null),
         h("td", { class: "num" }, r.due || (unread ? "—" : "")),
-        h("td", null, unread ? chip(r.available ? "未读取" : "未开放", "warn") : chip(sub[0], sub[1])),
+        h("td", null, unread ? chip(r.available ? "Unread" : "Unavailable", "warn") : chip(sub[0], sub[1])),
         h("td", null, unread ? "" : chip(grade[0], grade[1])),
         h("td", { class: "num" }, r.grade || ""),
-        h("td", null, r.url && r.available ? button("详情", () => readPage(r.url, r.name, id), "btn tiny") : null));
+        h("td", null, r.url && r.available ? button("Details", () => readPage(r.url, r.name, id), "btn tiny") : null));
     }))))];
 }
 
 async function artemisView(artemisId) {
   const lectures = await api(`/artemis/${artemisId}/lectures`);
-  const intro = h("p", { class: "muted small" }, "来自 artemis.tum.de。第一次使用时会登录 Artemis，Artemis 可能给你发一封“新登录”提醒邮件。");
-  if (!lectures.length) return [intro, empty("没有可见的讲座。")];
+  const intro = h("p", { class: "muted small" }, "Loaded from Artemis. Your first sign-in may trigger a login notification from Artemis.");
+  if (!lectures.length) return [intro, empty("No visible lectures.")];
   return [intro, lectures.map(lecture => h("div", { class: "card" },
     h("div", null, h("strong", null, lecture.title), " ",
       h("span", { class: "muted small" }, dateText(lecture.start_date)),
-      lecture.is_tutorial ? [" ", chip("练习课")] : null),
+      lecture.is_tutorial ? [" ", chip("Tutorial")] : null),
     lecture.attachments.length
       ? lecture.attachments.map(att => h("div", { class: "file" },
           h("span", { class: "fname" }, att.name, " ", h("span", { class: "muted small" }, att.filename || "")),
-          att.url ? button("下载", () => downloadFile({ name: att.filename || att.name, url: att.url }, artemisId, true), "btn tiny")
-                  : external(att.external_url, "外部链接 ↗")))
-      : h("div", { class: "muted small" }, "没有附件。")))];
+          att.url ? button("Download", () => downloadFile({ name: att.filename || att.name, url: att.url }, artemisId, true), "btn tiny")
+                  : external(att.external_url, "External link ↗")))
+      : h("div", { class: "muted small" }, "No attachments.")))];
 }
 
 // ---------------------------------------------------------------- page: Artemis exercises
 // The ticks are the user's own ("I have done this"), stored locally and independent of the
 // Artemis score. Repository URLs come from Artemis; this page never starts a participation.
 
-const EXERCISE_TYPES = { programming: "编程", quiz: "测验", modeling: "建模", text: "文字", "file-upload": "上传" };
-const EXERCISE_COUNTS = { graded: ["计分", ""], bonus: ["加分", "accent"], not_graded: ["不计分", ""] };
-const DIFFICULTY = { EASY: "简单", MEDIUM: "中等", HARD: "困难" };
+const EXERCISE_TYPES = { programming: "Programming", quiz: "Quiz", modeling: "Modeling", text: "Text", "file-upload": "File upload" };
+const EXERCISE_COUNTS = { graded: ["Graded", ""], bonus: ["Bonus", "accent"], not_graded: ["Ungraded", ""] };
+const DIFFICULTY = { EASY: "Easy", MEDIUM: "Medium", HARD: "Hard" };
 const exerciseView = { filter: "open", type: "programming" };
 
 async function copyText(text, what) {
   try {
     await navigator.clipboard.writeText(text);
-    toast(`已复制${what}。`);
+    toast(`Copied ${what}.`);
   } catch (e) {
-    toast("浏览器不让复制，请手动选中地址复制。", true);
+    toast("Select and copy the address manually.", true);
   }
 }
 
@@ -2284,8 +2297,8 @@ function repoLine(label, url, primary) {
   return h("div", { class: "repo" + (primary ? " primary" : "") },
     h("span", { class: "repo-label" }, label),
     h("code", { class: "repo-url" }, url),
-    button("复制地址", () => copyText(url, label + "地址"), "btn tiny"),
-    button("复制 git clone", () => copyText("git clone " + url, " git clone 命令"), "btn tiny"));
+    button("Copy URL", () => copyText(url, label + " URL"), "btn tiny"),
+    button("Copy clone command", () => copyText("git clone " + url, "git clone command"), "btn tiny"));
 }
 
 function exerciseRepos(ex) {
@@ -2293,11 +2306,11 @@ function exerciseRepos(ex) {
   if (ex.repositories_error) return h("div", { class: "muted small" }, ex.repositories_error);
   const { practice, graded } = ex.repositories || {};
   const lines = [];
-  if (practice) lines.push(repoLine("练习仓库", practice, true));
+  if (practice) lines.push(repoLine("Practice repository", practice, true));
   else if (ex.status === "closed") {
-    lines.push(h("div", { class: "muted small" }, "还没有练习仓库：在 Artemis 打开这道题，点「Practice / 练习」开始后，回来点「刷新」。"));
+    lines.push(h("div", { class: "muted small" }, "Open the exercise in Artemis, select Practice, then return here and select Refresh."));
   }
-  if (graded) lines.push(repoLine("正式仓库", graded, !practice));
+  if (graded) lines.push(repoLine("Graded repository", graded, !practice));
   return lines.length ? h("div", { class: "repos" }, lines) : null;
 }
 
@@ -2307,7 +2320,7 @@ function exerciseRepos(ex) {
 // L = lecture quiz, two digits = lesson); a week is labelled with the lesson most of its
 // exercises name, so a mistyped number (an "H01" released in week 2) still lands in its week.
 // Exercises released at the same moment: T before H before P before L, then by number.
-// Without any date an exercise goes last ("发布时间不明") in the server's due-date order.
+// Without any date an exercise goes last ("Release date unknown") in the server's due-date order.
 const EXERCISE_KIND_ORDER = "THPL";
 function exerciseCode(title) {
   const match = /^\s*([A-Za-z])(\d{1,2})E(\d{1,2})(?!\d)/i.exec(String(title || ""));
@@ -2360,14 +2373,14 @@ function exerciseGroups(exercises, all = exercises) {
   return groups;
 }
 function exerciseGroupTitle(group) {
-  if (!group.week) return "发布时间不明";
+  if (!group.week) return "Release date unknown";
   const last = new Date(Date.parse(group.week + "T00:00:00Z") + 6 * 86400000).toISOString().slice(0, 10);
-  const span = `${shortDate(group.week)}–${shortDate(last)} 发布`;
-  return group.lesson === null ? span : `第 ${group.lesson} 课 · ${span}`;
+  const span = `Released ${shortDate(group.week)}–${shortDate(last)}`;
+  return group.lesson === null ? span : `Lesson ${group.lesson} · ${span}`;
 }
 
 function exerciseRow(ex, courseId, onChange) {
-  const box = h("input", { type: "checkbox", class: "ex-check", "aria-label": "我已完成：" + ex.title });
+  const box = h("input", { type: "checkbox", class: "ex-check", "aria-label": "Mark complete " + ex.title });
   box.checked = !!ex.checked;
   const row = h("div", { class: "card ex-row" + (ex.checked ? " done" : "") });
   box.addEventListener("change", async () => {
@@ -2389,12 +2402,12 @@ function exerciseRow(ex, courseId, onChange) {
   const due = ex.due_date ? new Date(ex.due_date) : null;
   const released = exerciseReleased(ex);
   const facts = [
-    released ? `发布 ${dayLabel(released)} ${timeLabel(released)}` : null,
-    due ? `截止 ${dayLabel(due)} ${timeLabel(due)}` : "没有截止时间",
-    ex.status === "not_released" ? "还没开放" : null,
-    ex.score !== null && ex.score !== undefined ? `Artemis 得分 ${ex.score}%` : null,
-    ex.practice_score !== null && ex.practice_score !== undefined ? `练习得分 ${ex.practice_score}%` : null,
-    ex.checked && ex.checked_at ? `勾选于 ${dateText(ex.checked_at)}` : null,
+    released ? `Released ${dayLabel(released)} ${timeLabel(released)}` : null,
+    due ? `Due ${dayLabel(due)} ${timeLabel(due)}` : "No due date",
+    ex.status === "not_released" ? "Not released" : null,
+    ex.score !== null && ex.score !== undefined ? `Artemis score ${ex.score}%` : null,
+    ex.practice_score !== null && ex.practice_score !== undefined ? `Practice score ${ex.practice_score}%` : null,
+    ex.checked && ex.checked_at ? `Checked on ${dateText(ex.checked_at)}` : null,
   ].filter(Boolean).join(" · ");
   append(row, [
     h("label", { class: "ex-box" }, box),
@@ -2403,11 +2416,11 @@ function exerciseRow(ex, courseId, onChange) {
         h("span", { class: "ex-title" }, ex.title), " ",
         external(ex.url, "Artemis ↗")),
       h("div", { class: "ex-chips" },
-        chip(EXERCISE_TYPES[ex.type] || ex.type || "其他"),
+        chip(EXERCISE_TYPES[ex.type] || ex.type || "Other"),
         ex.difficulty ? chip(DIFFICULTY[ex.difficulty] || ex.difficulty) : null,
         counts ? chip(counts[0], counts[1]) : null,
         (ex.categories || []).map(c => chip(c)),
-        ex.status === "open" ? chip("进行中", "warn") : null),
+        ex.status === "open" ? chip("Open", "warn") : null),
       h("div", { class: "muted small" }, facts),
       exerciseRepos(ex)),
   ]);
@@ -2423,12 +2436,12 @@ async function artemisCourseNames() {
 
 function viewExercises(courseId) {
   const holder = h("div");
-  show(pageHead("Artemis 练习", null,
-         "勾选只记在本机（Artemis练习.json），与平台得分无关；练习仓库需先在 Artemis 网页点击 Practice 创建。"),
+  show(pageHead("Artemis Exercises", null,
+         "Completion checks stay on this computer. Select Practice in Artemis to create a practice repository."),
        holder);
   load(holder, async () => {
     const courses = await api("/artemis/courses");
-    if (!courses.length) return empty("Artemis 上没有课程。");
+    if (!courses.length) return empty("No courses in Artemis.");
     const names = await artemisCourseNames();
     const current = courses.find(c => c.id === courseId) || courses[0];
     const tabs = h("div", { class: "tabs ex-tabs" }, courses.map(c => h("button", { type: "button", class: c.id === current.id ? "on" : "",
@@ -2452,26 +2465,26 @@ async function exerciseList(courseId) {
     const shown = all.filter(ex => (exerciseView.type === "all" || ex.type === exerciseView.type)
       && (exerciseView.filter === "all" || (exerciseView.filter === "open") === !ex.checked));
     const pool = all.filter(ex => exerciseView.type === "all" || ex.type === exerciseView.type);
-    summary.textContent = `已勾 ${pool.filter(ex => ex.checked).length} / ${pool.length}`;
+    summary.textContent = `${pool.filter(ex => ex.checked).length} / ${pool.length} complete`;
     list.replaceChildren();
     if (!shown.length) {
-      append(list, [empty(exerciseView.filter === "open" && pool.length ? "这里的都勾完了。" : "这里没有练习。")]);
+      append(list, [empty(exerciseView.filter === "open" && pool.length ? "All exercises are complete." : "No exercises in this view.")]);
       return;
     }
-    const onChange = () => { summary.textContent = `已勾 ${pool.filter(e => e.checked).length} / ${pool.length}`; };
+    const onChange = () => { summary.textContent = `${pool.filter(e => e.checked).length} / ${pool.length} complete`; };
     append(list, exerciseGroups(shown, all).map(group => h("section", { class: "ex-group" },
       h("h2", { class: "ex-group-head" }, exerciseGroupTitle(group),
-        h("span", { class: "muted small" }, ` · ${group.items.length} 道`)),
+        h("span", { class: "muted small" }, `· ${countText(group.items.length, "exercise")}`)),
       group.items.map(ex => exerciseRow(ex, courseId, onChange)))));
   }
   draw();
   return [
     data.checks_error ? notice(data.checks_error) : null,
     h("div", { class: "toolbar" },
-      segment("filter", [["open", "没勾的"], ["done", "已勾的"], ["all", "全部"]]),
-      segment("type", [["programming", "编程题"], ["all", "所有类型"]]),
+      segment("filter", [["open", "To do"], ["done", "Completed"], ["all", "All"]]),
+      segment("type", [["programming", "Programming only"], ["all", "All types"]]),
       h("span", { class: "grow" }), summary,
-      button("刷新", () => viewExercises(courseId), "btn tiny")),
+      button("Refresh", () => viewExercises(courseId), "btn tiny")),
     list,
   ];
 }
@@ -2480,13 +2493,13 @@ async function exerciseList(courseId) {
 
 function viewGrades() {
   const body = h("div");
-  show(pageHead("成绩", "正式成绩请以 TUMonline 为准"), body);
+  show(pageHead("Moodle Grades", "Official grades are available in TUMonline."), body);
   load(body, async () => {
     const rows = await api("/grades");
-    if (!rows.length) return empty("还没有成绩。");
+    if (!rows.length) return empty("No grades to display.");
     const titles = await titlesById();
     return h("div", { class: "table-wrap" }, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, "课程"), h("th", null, "总成绩"))),
+      h("thead", null, h("tr", null, h("th", null, "Course"), h("th", null, "Overall grade"))),
       h("tbody", null, rows.map(r => h("tr", null,
         h("td", null, titles.get(r.course_id) || r.course_name), h("td", { class: "num" }, r.grade || h("span", { class: "muted" }, "—")))))));
   }, "grades");
@@ -2494,20 +2507,20 @@ function viewGrades() {
 
 // ---------------------------------------------------------------- page: sync
 
-const KIND_LABELS = { new: ["新增", "accent"], updated: ["更新", "warn"], unchanged: ["未变", ""],
-                      removed_online: ["线上已删除", ""], failed: ["失败", "danger"], local_modified: ["本地已变更", "warn"],
-                      trashed: ["移到回收站", ""], kept_local: ["保留你改过的", "warn"], renamed: ["改名", ""] };
+const KIND_LABELS = { new: ["New", "accent"], updated: ["Updated", "warn"], unchanged: ["Unchanged", ""],
+                      removed_online: ["Removed online", ""], failed: ["Failed", "danger"], local_modified: ["Modified locally", "warn"],
+                      trashed: ["Moved to trash", ""], kept_local: ["Local edits kept", "warn"], renamed: ["Renamed", ""] };
 let syncRows = [];
 let syncBusy = false;
 
 async function viewSync(refresh = false) {
   const body = h("div");
-  show(pageHead("同步中心", null,
-         "先预览、确认后才下载；线上更新或删除的旧文件移入回收站，本地批注修改过的文件另存为「名字 (批注)」保留。"),
+  show(pageHead("Sync Center", null,
+         "Preview changes before downloading. Replaced or removed files go to the trash. Your local edits are kept."),
        body);
   load(body, async () => {
     const map = await courseMap(refresh);
-    if (map.error) return [notice(map.error), h("p", { class: "muted small" }, "对照表应放在：" + map.map_path)];
+    if (map.error) return [notice(map.error), h("p", { class: "muted small" }, "Expected course map at " + map.map_path)];
     const previous = new Map(syncRows.map(r => [r.key, r]));
     syncRows = [];
     for (const e of map.entries) {
@@ -2521,14 +2534,14 @@ async function viewSync(refresh = false) {
       if (old) Object.assign(row, { dest: old.dest, result: old.result, error: old.error, checked: old.checked });
       else row.checked = !row.entry.completed;
     }
-    if (!syncRows.length) return empty("对照表里没有填 Moodle 或 Artemis 编号的课程。");
+    if (!syncRows.length) return empty("Add Moodle or Artemis course IDs to the course map to sync files.");
     return syncTable();
   });
 }
 
 function syncTable() {
   const table = h("tbody");
-  const all = h("input", { type: "checkbox", "aria-label": "全选", onchange: e => {
+  const all = h("input", { type: "checkbox", "aria-label": "Select all", onchange: e => {
     syncRows.forEach(r => { r.checked = e.target.checked; });
     table.querySelectorAll("input[type=checkbox]").forEach(box => { box.checked = e.target.checked; });
   } });
@@ -2537,29 +2550,29 @@ function syncTable() {
     const counts = h("div", { class: "counts" });
     const detail = h("tr", { class: "sync-detail" });
     detail.hidden = true;
-    const box = h("input", { type: "checkbox", "aria-label": "选中", onchange: e => { row.checked = e.target.checked; } });
+    const box = h("input", { type: "checkbox", "aria-label": "Select course", onchange: e => { row.checked = e.target.checked; } });
     box.checked = !!row.checked;
-    const input = h("input", { class: "path-input", value: row.dest, title: row.dest, "aria-label": "目标文件夹",
+    const input = h("input", { class: "path-input", value: row.dest, title: row.dest, "aria-label": "Destination folder",
       onchange: e => { row.dest = e.target.value.trim(); input.title = row.dest; row.result = null; renderCounts(); } });
     // Long paths: show the end (course folder\Official\…), which is the part that differs.
     requestAnimationFrame(() => { input.scrollLeft = input.scrollWidth; });
     const renderCounts = () => {
       counts.replaceChildren();
       if (row.running) counts.append(spinner(row.running));
-      else if (row.error) counts.append(chip("出错：" + row.error, "danger"));
+      else if (row.error) counts.append(chip("Error · " + row.error, "danger"));
       else if (row.result) {
         for (const [kind, [label, cls]] of Object.entries(KIND_LABELS)) {
           const n = row.result[kind] ? row.result[kind].count : 0;
           if (n || kind === "new" || kind === "updated") counts.append(chip(`${label} ${n}`, n ? cls : ""));
         }
-        if (!row.result.dry_run) counts.append(chip("已同步", "ok"));
-        counts.append(button(detail.hidden ? "明细" : "收起", () => { detail.hidden = !detail.hidden; renderCounts(); }, "btn tiny"));
+        if (!row.result.dry_run) counts.append(chip("Synced", "ok"));
+        counts.append(button(detail.hidden ? "Details" : "Hide details", () => { detail.hidden = !detail.hidden; renderCounts(); }, "btn tiny"));
         detail.replaceChildren(h("td", { colspan: "5" }, Object.entries(KIND_LABELS).map(([kind, [label]]) => {
           const files = (row.result[kind] || {}).files || [];
           return files.length ? [h("strong", null, `${label}（${files.length}）`), h("ul", null, files.map(f => h("li", null, f)))] : null;
         }), (row.result.errors || []).length
-          ? [h("strong", null, "错误"), h("ul", null, row.result.errors.map(e => h("li", null, `${e.path}：${e.error}`)))] : null));
-      } else counts.append(h("span", { class: "muted small" }, "尚未预览"));
+          ? [h("strong", null, "Errors"), h("ul", null, row.result.errors.map(e => h("li", null, `${e.path} · ${e.error}`)))] : null));
+      } else counts.append(h("span", { class: "muted small" }, "Not previewed"));
     };
     row.render = renderCounts;
     renderCounts();
@@ -2567,36 +2580,36 @@ function syncTable() {
       h("td", null, box),
       h("td", null, h("div", null, row.entry.folder), h("div", { class: "muted small" }, row.entry.title),
         chip(row.source === "moodle" ? "Moodle " + row.course : "Artemis " + row.course, row.source === "moodle" ? "accent" : "ok"),
-        row.entry.completed ? [" ", chip("已完成")] : null),
-      h("td", null, input, h("div", { class: "small " + (row.exists ? "muted" : "") }, row.exists ? "文件夹已存在" : "首次同步时会新建")),
+        row.entry.completed ? [" ", chip("Completed")] : null),
+      h("td", null, input, h("div", { class: "small " + (row.exists ? "muted" : "") }, row.exists ? "Folder exists" : "Created on first sync")),
       h("td", null, counts),
-      h("td", null, button("预览", () => runSync([row], true), "btn tiny"), " ",
-        button("打开", () => openFolder(row.dest), "btn tiny"))), detail);
+      h("td", null, button("Preview", () => runSync([row], true), "btn tiny"), " ",
+        button("Open folder", () => openFolder(row.dest), "btn tiny"))), detail);
   }
   return [
     h("div", { class: "toolbar" },
-      button("预览选中", () => runSync(syncRows.filter(r => r.checked), true), "btn"),
-      button("同步选中…", () => confirmSync(syncRows.filter(r => r.checked)), "btn primary"),
+      button("Preview selected", () => runSync(syncRows.filter(r => r.checked), true), "btn"),
+      button("Sync selected…", () => confirmSync(syncRows.filter(r => r.checked)), "btn primary"),
       h("span", { class: "grow" }),
-      button("重新读取对照表", () => viewSync(true), "btn ghost")),
+      button("Reload course map", () => viewSync(true), "btn ghost")),
     h("div", { class: "table-wrap" }, h("table", null,
-      h("thead", null, h("tr", null, h("th", null, all), h("th", null, "课程"), h("th", null, "目标文件夹"),
-        h("th", null, "结果"), h("th", null, ""))),
+      h("thead", null, h("tr", null, h("th", null, all), h("th", null, "Course"), h("th", null, "Destination folder"),
+        h("th", null, "Result"), h("th", null, ""))),
       table)),
   ];
 }
 
 async function runSync(rows, dryRun) {
-  if (syncBusy) { toast("已有同步在进行，请等它完成。", true); return; }
-  if (!rows.length) { toast("请先勾选课程。", true); return; }
+  if (syncBusy) { toast("A sync is in progress. Wait for it to finish.", true); return; }
+  if (!rows.length) { toast("Select at least one course.", true); return; }
   syncBusy = true;
   document.querySelectorAll("#main .toolbar .btn").forEach(b => { b.disabled = true; });
   try {
     for (const row of rows) {
-      row.running = dryRun ? "正在预览…" : "正在同步…";
+      row.running = dryRun ? "Previewing…" : "Syncing…";
       row.error = null;
       row.render();
-      statusText = `${dryRun ? "正在预览" : "正在同步"}：${row.entry.folder}（${row.source === "moodle" ? "Moodle" : "Artemis"}）`;
+      statusText = `${dryRun ? "Previewing" : "Syncing"} ${row.entry.title} (${row.source === "moodle" ? "Moodle" : "Artemis"})`;
       try {
         row.result = await api("/sync", { source: row.source, course: row.course, dest_dir: row.dest,
                                           dry_run: dryRun, confirm: !dryRun });
@@ -2614,28 +2627,28 @@ async function runSync(rows, dryRun) {
     document.querySelectorAll("#main .toolbar .btn").forEach(b => { b.disabled = false; });
   }
   const failed = rows.filter(r => r.error || (r.result && r.result.failed && r.result.failed.count)).length;
-  toast(failed ? `${dryRun ? "预览" : "同步"}完成，其中 ${failed} 项有错误，请看结果列。` : `${dryRun ? "预览" : "同步"}完成。`, failed > 0);
+  toast(failed ? `${dryRun ? "Preview" : "Sync"} complete. Check the results for ${countText(failed, "error")}.` : `${dryRun ? "Preview" : "Sync"} complete.`, failed > 0);
 }
 
 async function confirmSync(rows) {
-  if (!rows.length) { toast("请先勾选课程。", true); return; }
+  if (!rows.length) { toast("Select at least one course.", true); return; }
   const items = rows.map(r => {
     const res = r.result && r.result.dry_run ? r.result : null;
-    const summary = res ? `新增 ${res.new.count}，更新 ${res.updated.count}` : "尚未预览";
-    return h("li", null, `${r.entry.folder}（${r.source === "moodle" ? "Moodle" : "Artemis"}）：${summary}`,
+    const summary = res ? `${res.new.count} new, ${res.updated.count} updated` : "Not previewed";
+      return h("li", null, `${r.entry.title} (${r.source === "moodle" ? "Moodle" : "Artemis"}) · ${summary}`,
       h("div", { class: "muted small" }, "→ " + r.dest));
   });
   const previewed = rows.filter(r => r.result && r.result.dry_run);
   const files = previewed.reduce((sum, r) => sum + r.result.new.count + r.result.updated.count, 0);
   const unknown = rows.length - previewed.length;
   const summary = unknown
-    ? `选中了 ${rows.length} 项（每门课的 Moodle 或 Artemis 算一项），其中 ${unknown} 项还没预览，不知道有没有新文件。同步只会下载新增和更新的文件。`
+    ? `${countText(rows.length, "course source")} selected. ${unknown} still need a preview. Sync downloads new and updated files.`
     : files
-      ? `选中了 ${rows.length} 项（每门课的 Moodle 或 Artemis 算一项），预览一共发现 ${files} 个新增或更新的文件，同步会下载它们。`
-      : `预览显示选中的 ${rows.length} 项都没有新文件，现在不需要同步。`;
-  const ok = await confirmDialog("开始同步？",
+      ? `${countText(rows.length, "course source")} selected. Sync will download ${countText(files, "new or updated file")}.`
+      : `The preview found no new files for the selected sources.`;
+  const ok = await confirmDialog("Start sync?",
     [h("p", null, summary), h("ul", null, items),
-     h("p", { class: "muted small" }, "旧版本和线上已删除的文件移到回收站（可以从回收站恢复）；你改过的文件不会丢。")], "开始同步");
+     h("p", { class: "muted small" }, "You can recover replaced or removed files from the system trash. Locally edited copies are kept.")], "Start sync");
   if (ok) runSync(rows, false);
 }
 
@@ -2650,9 +2663,9 @@ async function openFolder(path) {
 
 const BOARD_FILTER_KEY = "board-filter";
 const BOARD_OPEN_KEY = "board-open:";
-const BOARD_KINDS = { assignment: "作业", quiz: "小测", project: "项目", exam: "考试/测验", registration: "报名",
-  withdrawal: "退选", schedule: "安排", notice: "通知" };
-const BOARD_OTHER_GROUPS = { Exams: "往年考试", Other: "其他", Slides: "课件附带文件", Exercises: "习题附带文件" };
+const BOARD_KINDS = { assignment: "Assignment", quiz: "Quiz", project: "Project", exam: "Exam or test", registration: "Registration",
+  withdrawal: "Withdrawal", schedule: "Schedule", notice: "Notice" };
+const BOARD_OTHER_GROUPS = { Exams: "Past exams", Other: "Other", Slides: "Lecture attachments", Exercises: "Exercise attachments" };
 function boardStored(key, fallback) {
   try { const value = localStorage.getItem(key); return value === null ? fallback : value; } catch (e) { return fallback; }
 }
@@ -2660,13 +2673,13 @@ function boardStore(key, value) { try { localStorage.setItem(key, value); } catc
 
 const BOARD_COPY_KEY = "board-cache";
 function viewBoard() {
-  viewWithCopy(BOARD_COPY_KEY, "/board", boardPage, "课程清单");
+  viewWithCopy(BOARD_COPY_KEY, "/board", boardPage, "course board");
 }
 
 function boardWhen(value) {
   const date = new Date(value);
   if (isNaN(date)) return String(value || "");
-  return `${date.getMonth() + 1}/${date.getDate()}（${WEEKDAYS[date.getDay()]}）${timeLabel(date)}`;
+  return `${DAY_WITH_DATE.format(date)} · ${timeLabel(date)}`;
 }
 
 function boardTotals(courses) {
@@ -2685,22 +2698,22 @@ function boardPage(data) {
   const heroPct = h("div", { class: "hero-pct" });
   const heroSub = h("div", { class: "hero-sub" });
   const heroFill = h("i");
-  const hero = h("section", { class: "board-hero", "aria-label": "课程总览" },
+  const hero = h("section", { class: "board-hero", "aria-label": "Course overview" },
     h("div", { class: "board-hero-copy" },
       h("div", { class: "hero-kicker" },
-        h("span", { class: "hero-tag" }, `${data.courses.length} 门进行中`)),
+        h("span", { class: "hero-tag" }, `${countText(data.courses.length, "active course")}`)),
       h("div", { class: "hero-title-row" },
-        h("h1", null, "课程清单"),
-        h("details", { class: "help-pop" }, h("summary", null, "说明"),
-          h("p", null, "先做什么由你决定；做完点一下标上，记录只保存在本机。"))),
-      h("p", { class: "hero-lead" }, "先挑最重要的一门打开，课件、习题与近期考核节点集中在同一视角。")),
+        h("h1", null, "Course Board"),
+        h("details", { class: "help-pop" }, h("summary", null, "Details"),
+          h("p", null, "Mark work as complete as you go. Progress stays on this computer."))),
+      h("p", { class: "hero-lead" }, "Track slides, exercises, and upcoming assessments by course.")),
     h("div", { class: "hero-meter" },
-      h("div", { class: "hero-meter-top" }, heroPct, h("span", { class: "hero-pct-lbl" }, "总进度")),
+      h("div", { class: "hero-meter-top" }, heroPct, h("span", { class: "hero-pct-lbl" }, "Overall progress")),
       h("div", { class: "hero-bar" }, heroFill),
       heroSub));
 
-  const seg = h("div", { class: "seg", role: "group", "aria-label": "显示哪些" },
-    [["open", "没做完"], ["review", "不会或模糊"], ["new", "本周新增"], ["all", "全部"]].map(([value, label]) =>
+  const seg = h("div", { class: "seg", role: "group", "aria-label": "Filter course items" },
+    [["open", "To do"], ["review", "Needs review"], ["new", "New this week"], ["all", "All"]].map(([value, label]) =>
       h("button", { type: "button", class: value === filter ? "on" : "", "aria-pressed": String(value === filter),
         onclick: e => {
           filter = value;
@@ -2714,7 +2727,7 @@ function boardPage(data) {
   function draw() {
     const totals = boardTotals(data.courses);
     heroPct.textContent = `${totals.pct}%`;
-    heroSub.textContent = totals.total ? `已完成 ${totals.done} / ${totals.total} 项课件与习题` : "等待同步课件或习题";
+    heroSub.textContent = totals.total ? `${totals.done} / ${totals.total} slides and exercises done` : "Sync slides and exercises to track progress";
     heroFill.style.width = `${totals.pct}%`;
     list.replaceChildren(...data.courses.map(course => boardCourse(course, filter, marked)));
   }
@@ -2724,17 +2737,17 @@ function boardPage(data) {
   draw();
   const main = h("div", { class: "board-main-col" },
     h("div", { class: "toolbar" }, seg, h("span", { class: "grow" }),
-      button("全部展开", () => setAll(true), "btn tiny"), button("全部收起", () => setAll(false), "btn tiny")),
-    data.courses.length ? list : empty("课程对照表里还没有进行中的课程。"));
-  // The side column only holds the missed-date check now (近 14 天 was removed 2026-11-29); without
+      button("Expand all", () => setAll(true), "btn tiny"), button("Collapse all", () => setAll(false), "btn tiny")),
+    data.courses.length ? list : empty("No active courses in the course map."));
+  // The side column only holds the missed-date check; without
   // candidates the course list takes the whole width.
   const missing = boardMissing(data, () => stage.replaceWith(main));
   const stage = missing ? h("div", { class: "board-stage" }, main,
-    h("aside", { class: "board-radar", "aria-label": "可能漏录的日期" }, missing)) : main;
+    h("aside", { class: "board-radar", "aria-label": "Dates to check" }, missing)) : main;
   return [hero, data.warnings.map(text => notice(text, "info")), stage];
 }
 
-// 漏录检查: dates the course pages or staff posts name that the check record lacks.
+// Dates mentioned in course pages or staff posts but missing from the check record.
 function boardMissing(data, emptied) {
   const candidates = data.possibly_missing || [];
   if (!candidates.length) return null;
@@ -2742,14 +2755,14 @@ function boardMissing(data, emptied) {
   const count = h("span", { class: "muted small" });
   const list = h("div");
   const draw = () => {
-    count.textContent = ` · ${candidates.length} 条`;
+    count.textContent = `· ${countText(candidates.length, "date")}`;
     list.replaceChildren(...candidates.map(c => {
       const day = localDay(c.date);
-      const when = c.week_of ? `${day.getMonth() + 1}/${day.getDate()} 那周` : `${day.getMonth() + 1}/${day.getDate()}（${WEEKDAYS[day.getDay()]}）`;
-      const ignore = button("不是考核", async () => {
-        const ok = await confirmDialog("标为不是考核？", [h("p", null, `${c.course}：${when}`),
+      const when = c.week_of ? `Week of ${SHORT_DATE.format(day)}` : DAY_WITH_DATE.format(day);
+      const ignore = button("Dismiss date", async () => {
+        const ok = await confirmDialog("Dismiss this date?", [h("p", null, `${c.course} · ${when}`),
           h("p", { class: "muted small" }, c.sources[0].text),
-          h("p", { class: "muted small" }, "以后不再提示这个日期。如果它其实是考核，请告诉 Claude 录入。")], "标为不是考核");
+          h("p", { class: "muted small" }, "Dismissed dates are hidden from this list.")], "Dismiss date");
         if (!ok) return;
         ignore.disabled = true;
         try {
@@ -2763,27 +2776,27 @@ function boardMissing(data, emptied) {
         h("span", { class: "when" }, when),
         h("span", { class: "course" }, c.course),
         h("span", { class: "what" }, c.sources.map((s, i) => h("div", { class: i ? "muted small" : null }, s.text, " ",
-          s.url ? external(s.url, "原文") : null))),
+          s.url ? external(s.url, "Source") : null))),
         h("span", { class: "left" }, ignore));
     }));
   };
   draw();
   append(card, [
     h("div", { class: "board-miss-head" },
-      h("h2", null, "可能漏录的日期", count),
-      h("details", { class: "help-pop" }, h("summary", null, "说明"),
-        h("p", null, "课程主页或老师、助教公告里提到了这些日期，但检查记录里还没有。下一次自动检查会核对原文，是考核就录入；确认不是考核的，点右侧「不是考核」。"))),
+      h("h2", null, "Dates to check", count),
+      h("details", { class: "help-pop" }, h("summary", null, "Details"),
+        h("p", null, "These dates appear in course pages or announcements. Review the source and dismiss dates unrelated to assessments."))),
     list]);
   return card;
 }
 
-// Exact time, only the day ("时间待定"), only the week ("那周"), or no date at all ("日期未定").
+// Dates can have an exact time, a day, a week, or no known date.
 function boardItemWhen(item) {
-  if (item.undated) return "日期未定";
+  if (item.undated) return "Date to be confirmed";
   if (item.date_only) {
     const day = localDay(item.date_only);
-    if (item.week_of) return `${day.getMonth() + 1}/${day.getDate()} 那周`;
-    return `${day.getMonth() + 1}/${day.getDate()}（${WEEKDAYS[day.getDay()]}）时间待定`;
+    if (item.week_of) return `Week of ${SHORT_DATE.format(day)}`;
+    return `${DAY_WITH_DATE.format(day)} · Time to be confirmed`;
   }
   return boardWhen(item.due_at);
 }
@@ -2791,8 +2804,8 @@ function boardItemLeft(item) {
   if (item.undated) return "";
   if (item.date_only) {
     const days = daysBetween(berlinDate(), item.date_only);
-    if (item.week_of) return days <= 0 ? "就是本周" : `还剩 ${days} 天`;
-    return days <= 0 ? "今天" : days === 1 ? "明天" : `还剩 ${days} 天`;
+    if (item.week_of) return days <= 0 ? "This week" : `${countText(days, "day")} left`;
+    return days <= 0 ? "Today" : days === 1 ? "Tomorrow" : `${countText(days, "day")} left`;
   }
   return remaining(new Date(item.due_at));
 }
@@ -2806,10 +2819,10 @@ function boardDate(item) {
     h("span", { class: "when" }, boardItemWhen(item)),
     h("span", { class: "what" }, external(item.url, item.title) || item.title,
       BOARD_KINDS[item.kind] ? chip(BOARD_KINDS[item.kind]) : null,
-      (item.conflict || []).length > 1 ? chip("来源日期不一致", "warn") : null,
+      (item.conflict || []).length > 1 ? chip("Conflicting dates", "warn") : null,
       vague ? h("span", { class: "muted small" }, " " + item.raw_due.replace(/^\s*\d{4}-\d{2}-\d{2}\s*(?:那周)?\s*/, "")) : null),
-    h("span", { class: "left" }, finished ? "已完成" : boardItemLeft(item)),
-    item.details ? h("details", { class: "board-note" }, h("summary", null, "说明"), h("p", null, item.details)) : null);
+    h("span", { class: "left" }, finished ? "Complete" : boardItemLeft(item)),
+    item.details ? h("details", { class: "board-note" }, h("summary", null, "Details"), h("p", null, item.details)) : null);
 }
 
 function boardCourse(course, filter, redraw) {
@@ -2835,39 +2848,39 @@ function boardCourse(course, filter, redraw) {
   const section = (title, rows, all, none) => h("section", { class: "board-section" }, h("h3", null, title),
     !all.length ? h("div", { class: "empty" }, none)
       : rows.length ? rows.map(row => boardRow(row, filter, changed))
-        : h("div", { class: "empty" }, filter === "new" ? "最近一周没有新的。"
-          : filter === "review" ? "这里没有标成「模糊」或「不会」的知识点。" : "都做完了。"));
+        : h("div", { class: "empty" }, filter === "new" ? "Nothing new this week."
+          : filter === "review" ? "No concepts marked for review." : "All items are complete."));
   const groups = {};
   for (const file of course.other) (groups[file.group] = groups[file.group] || []).push(file);
   const details = h("details", { class: "board-course " + courseClass(course.course_key), open: boardStored(key, "0") === "1" || null },
     h("summary", null,
       h("span", { class: "board-head-main" },
         h("span", { class: "board-name" }, course.name),
-        course.stats.new ? chip(`新 ${course.stats.new}`, "accent") : null),
+        course.stats.new ? chip(`${course.stats.new} new`, "accent") : null),
       h("span", { class: "board-metrics" },
-        h("span", { class: "board-metric" }, "课件 ", h("b", null, `${slides.done}/${slides.total}`)),
-        h("span", { class: "board-metric" }, "习题 ", h("b", null, `${exercises.done}/${exercises.total}`)),
+        h("span", { class: "board-metric" }, "Slides ", h("b", null, `${slides.done}/${slides.total}`)),
+        h("span", { class: "board-metric" }, "Exercises ", h("b", null, `${exercises.done}/${exercises.total}`)),
         course.stats.points && course.stats.points.total
-          ? h("span", { class: "board-metric" }, "知识点 ", h("b", null, boardPointSummary(course.stats.points))) : null,
-        h("span", { class: "mini-bar", title: `已完成 ${courseDone} / ${courseTotal} 项（${coursePct}%）` }, miniFill)),
-      next ? h("span", { class: "board-next" }, `下一项：${boardItemWhen(next)} ${next.title}（${boardItemLeft(next)}）`) : null),
+          ? h("span", { class: "board-metric" }, "Concepts ", h("b", null, boardPointSummary(course.stats.points))) : null,
+        h("span", { class: "mini-bar", title: `${courseDone} / ${courseTotal} complete (${coursePct}%)` }, miniFill)),
+      next ? h("span", { class: "board-next" }, `Next · ${boardItemWhen(next)} ${next.title} (${boardItemLeft(next)})`) : null),
     h("div", { class: "board-body" },
-      course.dates.length ? h("section", { class: "board-section" }, h("h3", null, "日期"), course.dates.map(d => boardDate(d))) : null,
+      course.dates.length ? h("section", { class: "board-section" }, h("h3", null, "Dates"), course.dates.map(d => boardDate(d))) : null,
       h("div", { class: "board-split" },
-        section("课件", course.slides.filter(shown), course.slides, "还没有同步到课件。"),
-        section("习题", course.exercises.filter(shown), course.exercises, "还没有同步到习题。")),
-      course.other.length ? h("details", { class: "board-other" }, h("summary", null, `其他资料（${course.other.length} 个文件）`),
+        section("Slides", course.slides.filter(shown), course.slides, "No slides synced yet."),
+        section("Exercises", course.exercises.filter(shown), course.exercises, "No exercises synced yet.")),
+      course.other.length ? h("details", { class: "board-other" }, h("summary", null, `Other materials (${countText(course.other.length, "file")})`),
         Object.entries(groups).map(([group, files]) => [
           h("h3", null, BOARD_OTHER_GROUPS[group] || group),
-          h("ul", null, files.map(f => h("li", null, f.name, f.pages ? ` · ${f.pages} 页` : "")))]),
-        !VIA_TAILNET && course.other[0] ? button("打开所在文件夹", () => openFolder(course.other[0].folder), "btn tiny") : null) : null));
+          h("ul", null, files.map(f => h("li", null, f.name, f.pages ? `· ${countText(f.pages, "page")}` : "")))]),
+        !VIA_TAILNET && course.other[0] ? button("Show in folder", () => openFolder(course.other[0].folder), "btn tiny") : null) : null));
   details.addEventListener("toggle", () => boardStore(key, details.open ? "1" : "0"));
   return details;
 }
 
 function boardRow(row, filter, changed) {
   const toggle = h("button", { type: "button", class: "mark" + (row.done ? " on" : ""), "aria-pressed": String(row.done),
-    title: row.done ? "已做完；点一下改回没做" : "做完了就点一下" }, row.done ? "做完" : "没做");
+    title: row.done ? "Mark as incomplete" : "Mark as complete" }, row.done ? "Done" : "To do");
   toggle.addEventListener("click", async () => {
     toggle.disabled = true;
     try {
@@ -2875,78 +2888,78 @@ function boardRow(row, filter, changed) {
       row.done = result.done;
       row.done_at = result.at;
       if (row.done) { row.new = false; row.changed_since_done = false; }
-      if (row.done && filter === "open") toast(`已标为做完：${row.label}。在「全部」里可以改回。`);
+      if (row.done && filter === "open") toast(`Marked ${row.label} as done. Use All to undo.`);
       changed();
     } catch (e) { toggle.disabled = false; toast(e.message, true); }
   });
   const files = row.files || [];
   const head = row.kind === "artemis"
     ? [h("b", null, external(row.url, row.label) || row.label), chip("Artemis"),
-       row.due_at ? h("span", { class: "muted small" }, "截止 " + boardWhen(row.due_at)) : null]
-    : [h("b", null, row.label), row.number !== null && files[0] ? h("span", { class: "muted small" }, files.length > 1 ? `${files.length} 个文件` : "") : null];
+       row.due_at ? h("span", { class: "muted small" }, "Due " + boardWhen(row.due_at)) : null]
+    : [h("b", null, row.label), row.number !== null && files[0] ? h("span", { class: "muted small" }, files.length > 1 ? countText(files.length, "file") : "") : null];
   const folder = files.find(f => !f.missing);
   return h("div", { class: "board-row" + (row.done ? " done" : "") }, toggle,
     h("div", { class: "board-main" },
       h("div", { class: "board-title" }, head,
-        row.new ? chip("新", "accent") : null,
-        row.changed_since_done ? chip("做完后又有新文件", "warn") : null),
+        row.new ? chip("New", "accent") : null,
+        row.changed_since_done ? chip("Updated since completion", "warn") : null),
       row.kind === "artemis" && row.details ? h("div", { class: "board-files" }, row.details) : null,
       files.length ? h("div", { class: "board-files" }, files.map(f => h("div", null,
-        h("span", null, f.name), f.pages ? h("span", null, `${f.pages} 页`) : null,
-        f.new && !row.done && files.length > 1 ? h("span", null, "新") : null,
-        f.missing ? h("span", null, "（本地找不到这个文件）") : null))) : null,
+        h("span", null, f.name), f.pages ? h("span", null, countText(f.pages, "page")) : null,
+        f.new && !row.done && files.length > 1 ? h("span", null, "New") : null,
+        f.missing ? h("span", null, "File missing locally") : null))) : null,
       row.kind === "slides" ? boardPoints(row, changed) : null),
-    folder && !VIA_TAILNET ? button("打开文件夹", () => openFolder(folder.folder), "btn tiny") : null);
+    folder && !VIA_TAILNET ? button("Open folder", () => openFolder(folder.folder), "btn tiny") : null);
 }
 
 // Knowledge points of one lecture: 2–4 big topics, collapsed by default; the user marks each one.
-const POINT_STATES = [["known", "会"], ["fuzzy", "模糊"], ["unknown", "不会"]];
+const POINT_STATES = [["known", "Know it"], ["fuzzy", "Unsure"], ["unknown", "Need review"]];
 function boardPointSummary(counts) {
-  const parts = [["known", "会"], ["fuzzy", "模糊"], ["unknown", "不会"], ["unmarked", "未标"]]
+  const parts = [["known", "Know it"], ["fuzzy", "Unsure"], ["unknown", "Need review"], ["unmarked", "Unmarked"]]
     .filter(([key]) => counts[key]).map(([key, label]) => `${label} ${counts[key]}`);
   return parts.join(" ");
 }
 async function practicePoint(point) {
   try {
     const attempt = await api("/practice/start", { point: point.id });
-    const answerBox = h("textarea", { class: "field", rows: 4, "aria-label": "你的答案" });
+    const answerBox = h("textarea", { class: "field", rows: 4, "aria-label": "Your answer" });
     const prior = attempt.profile.attempts ? h("p", { class: "muted" },
-      "上次记录 · " + Math.round(attempt.profile.mastery * 100) + "% · " + attempt.profile.attempts + " 次自评") : null;
-    if (!await confirmDialog(attempt.title, [prior, h("p", null, attempt.prompt), answerBox], "查看参考答案")) return;
+      "Last assessment · " + Math.round(attempt.profile.mastery * 100) + "% · " + countText(attempt.profile.attempts, "self-assessment")) : null;
+    if (!await confirmDialog(attempt.title, [prior, h("p", null, attempt.prompt), answerBox], "Show reference answer")) return;
     const result = await api("/practice/reveal", { id: attempt.id });
-    const selection = h("select", { class: "field", "aria-label": "自评结果" },
-      h("option", { value: "" }, "请选择自评结果"),
-      h("option", { value: "correct" }, "答对"),
-      h("option", { value: "review" }, "待复习"));
-    const submitted = await confirmDialog("核对答案",
-      [h("p", null, result.answer), answerBox.value ? h("p", { class: "muted" }, "你的答案：" + answerBox.value) : null,
-        selection], "记录自评");
+    const selection = h("select", { class: "field", "aria-label": "Self-assessment" },
+      h("option", { value: "" }, "Choose your result"),
+      h("option", { value: "correct" }, "Correct"),
+      h("option", { value: "review" }, "Needs review"));
+    const submitted = await confirmDialog("Check your answer",
+      [h("p", null, result.answer), answerBox.value ? h("p", { class: "muted" }, "Your answer · " + answerBox.value) : null,
+        selection], "Save assessment");
     if (!submitted || !selection.value) return;
     const profile = await api("/practice/submit", { id: attempt.id, correct: selection.value === "correct" });
-    await confirmDialog("学习画像", [h("p", null, "估计掌握度 " + Math.round(profile.mastery * 100) + "%"),
-      h("p", { class: "muted" }, profile.attempts + " 次自评 · 建议回到原讲义核对这一知识点。"),
-      profile.ability === null ? null : h("p", { class: "muted" }, "课程能力估计 " + profile.ability.toFixed(2)),
-      button("查找复习资料", () => {
+    await confirmDialog("Learning profile", [h("p", null, "Estimated mastery " + Math.round(profile.mastery * 100) + "%"),
+      h("p", { class: "muted" }, countText(profile.attempts, "self-assessment") + " · Review this concept in the original slides."),
+      profile.ability === null ? null : h("p", { class: "muted" }, "Estimated course ability " + profile.ability.toFixed(2)),
+      button("Find review materials", () => {
         $("#dialog").close();
         location.hash = "#/retrieval/" + encodeURIComponent(attempt.course) + "/" + encodeURIComponent(attempt.title);
-      }, "btn ghost")], "完成");
+      }, "btn ghost")], "Done");
   } catch (e) { toast(e.message, true); }
 }
 
 function boardPoints(row, changed) {
-  if (row.points === null) return h("div", { class: "board-points-todo muted small" }, "知识点待整理");
+  if (row.points === null) return h("div", { class: "board-points-todo muted small" }, "Concepts are still being prepared");
   if (!row.points.length) return null;
   const key = "board-points-open:" + row.id;
   const counts = { known: 0, fuzzy: 0, unknown: 0, unmarked: 0 };
   for (const p of row.points) counts[p.state || "unmarked"]++;
   const box = h("details", { class: "board-points", open: boardStored(key, "0") === "1" || null },
-    h("summary", null, `知识点 ${row.points.length} 个：`, boardPointSummary(counts),
-      row.points_stale ? chip("课件更新过，知识点待更新", "warn") : null),
+    h("summary", null, `${countText(row.points.length, "concept")} · `, boardPointSummary(counts),
+      row.points_stale ? chip("Slides changed. Concepts need review.", "warn") : null),
     row.points.map(point => {
       const buttons = POINT_STATES.map(([state, label]) => {
         const on = point.state === state;
         const b = h("button", { type: "button", class: "pt-" + state + (on ? " on" : ""), "aria-pressed": String(on),
-          title: on ? "再点一下取消" : `标成「${label}」` }, label);
+          title: on ? "Clear this rating" : `Mark as ${label}` }, label);
         b.addEventListener("click", async () => {
           b.disabled = true;
           try {
@@ -2962,8 +2975,8 @@ function boardPoints(row, changed) {
       return h("div", { class: "board-point" },
         h("div", { class: "pt-text" }, h("span", null, point.title), pages ? h("span", { class: "muted small" }, " " + pages) : null,
           point.detail ? h("div", { class: "muted small" }, point.detail) : null),
-        h("div", { class: "pt-marks", role: "group", "aria-label": `${point.title}：会不会` }, buttons,
-          button("练习", () => practicePoint(point), "btn ghost tiny")));
+        h("div", { class: "pt-marks", role: "group", "aria-label": `Rate your understanding of ${point.title}` }, buttons,
+          button("Practice", () => practicePoint(point), "btn ghost tiny")));
     }));
   box.addEventListener("toggle", () => boardStore(key, box.open ? "1" : "0"));
   return box;
@@ -2972,45 +2985,45 @@ function boardPoints(row, changed) {
 const TUMONLINE_PORTAL = "https://campus.tum.de/tumonline/ee/ui/ca2/app/desktop/#/home?$ctx=lang=EN";
 
 function tumonlineTable(columns, rows) {
-  if (!rows.length) return empty("这项查询没有返回记录。");
+  if (!rows.length) return empty("No records found.");
   return h("div", { class: "table-wrap" }, h("table", null,
     h("thead", null, h("tr", null, columns.map(label => h("th", { scope: "col" }, label)))),
     h("tbody", null, rows.map(row => h("tr", null, row.map(value => h("td", null, value ?? "—")))))));
 }
 
 function viewTumonline(section) {
-  const tabs = [["calendar", "课表与考试"], ["courses", "我的课程"], ["grades", "正式成绩"]];
+  const tabs = [["calendar", "Timetable and exams"], ["courses", "My courses"], ["grades", "Official grades"]];
   const active = tabs.some(([key]) => key === section) ? section : "calendar";
   const body = h("div", null);
-  const navigation = h("nav", { class: "tabs", "aria-label": "TUMonline 数据" },
+  const navigation = h("nav", { class: "tabs", "aria-label": "TUMonline data" },
     tabs.map(([key, label]) => h("a", {
       href: "#/tumonline/" + key, class: key === active ? "on" : null,
       "aria-current": key === active ? "page" : null,
     }, label)));
-  const instructions = h("details", { class: "card" }, h("summary", null, "首次连接 TUMonline"),
+  const instructions = h("details", { class: "card" }, h("summary", null, "Connect to TUMonline"),
     h("ol", null,
-      h("li", null, "在项目终端运行 ", h("code", null, "python -I -B tum_moodle_auto.py setup-tumonline"), "。"),
-      h("li", null, "登录 TUMonline，在头像菜单的「令牌管理」中激活 TUM Study Helper。"),
-      h("li", null, "勾选需要的日历、我的课程或成绩权限，回到此处点击刷新。")));
-  show(pageHead("TUMonline", "读取已授权的个人课表、课程与成绩。", null,
-    external(TUMONLINE_PORTAL, "打开 TUMonline 门户")), navigation, instructions,
-    button("刷新数据", refresh), body);
+      h("li", null, "Run in the project terminal ", h("code", null, "python -I -B tum_moodle_auto.py setup-tumonline"), "."),
+      h("li", null, "Sign in to TUMonline and activate TUM Study Helper under Token Management in your profile menu."),
+      h("li", null, "Grant the calendar, courses, or grades permissions you need, then select Refresh here.")));
+  show(pageHead("TUMonline", "View the timetable, courses, and grades that you have authorized.", null,
+    external(TUMONLINE_PORTAL, "Open TUMonline")), navigation, instructions,
+    button("Refresh", refresh), body);
 
   async function refresh() {
     await load(body, async () => {
       const data = await api("/tumonline/" + active);
       if (active === "calendar") {
         const rows = data.events.map(event => [
-          event.start, event.end, external(event.url, event.title || "打开课程") || event.title,
-          event.cancelled ? "已取消" : event.exam ? "考试" : event.appointment_type,
+          event.start, event.end, external(event.url, event.title || "Open course") || event.title,
+          event.cancelled ? "Cancelled" : event.exam ? "Exam" : event.appointment_type,
           event.locations?.join(" · ") || null,
         ]);
-        return [h("p", { class: "muted small" }, "时间为柏林当地时间。查看过去 7 天至未来 120 天的可用记录。"),
-          tumonlineTable(["开始", "结束", "事项", "类型", "地点"], rows)];
+        return [h("p", { class: "muted small" }, "Berlin time. Shows available events from the past 7 days through the next 120 days."),
+          tumonlineTable(["Starts", "Ends", "Event", "Type", "Location"], rows)];
       }
-      if (active === "courses") return tumonlineTable(["课程编号", "课程", "学期", "类型"],
+      if (active === "courses") return tumonlineTable(["Course code", "Course", "Semester", "Type"],
         data.map(course => [course.course_number, course.title, course.semester, course.type]));
-      return tumonlineTable(["日期", "课程", "成绩", "ECTS"],
+      return tumonlineTable(["Date", "Course", "Grade", "ECTS"],
         data.map(grade => [grade.date, grade.title, grade.grade, grade.credits]));
     });
   }
@@ -3031,10 +3044,10 @@ function dateReviewCards(items, onSaved) {
 }
 
 async function viewDateReview(week) {
-  const body = h("div", { class: "panel" }, "正在读取日期…");
+  const body = h("div", { class: "panel" }, "Loading dates…");
   const planLink = "#/smart-plan" + (/^\d{4}-\d{2}-\d{2}$/.test(week || "") ? "/" + week : "");
-  show(pageHead("归一化确认", "核对歧义日期，或从多个来源中选择用于智能排程的截止时间。", null,
-    h("a", { class: "btn", href: planLink }, "返回智能排程")), body);
+  show(pageHead("Date Review", "Resolve ambiguous dates and choose which source deadline Smart Plan should use.", null,
+    h("a", { class: "btn", href: planLink }, "Back to Smart Plan")), body);
   let signature = null;
   async function refresh() {
     try {
@@ -3046,15 +3059,15 @@ async function viewDateReview(week) {
       if (next === signature) return;
       signature = next;
       const sourceStatus = (sources || []).map(source => h("p", { class: "muted small" },
-        source.name + " · " + (source.ok ? "上次检查 " + boardWhen(source.checked_at)
-          : "最近检查失败" + (source.last_success ? " · 上次成功 " + boardWhen(source.last_success) : ""))));
+        source.name + " · " + (source.ok ? "Last checked " + boardWhen(source.checked_at)
+          : "Latest check failed" + (source.last_success ? " · Last success " + boardWhen(source.last_success) : ""))));
       const cards = dateReviewCards(items, () => {
         if (!body.isConnected) return;
         viewDateReview(week);
         $("#main").focus();
       });
       body.replaceChildren(...sourceStatus, ...(cards.length ? cards
-        : [empty("当前没有已导入的邮件日期或待核对的截止日期。")]));
+        : [empty("No imported email dates or deadlines to review.")]));
     } catch (error) {
       if (!signature) body.replaceChildren(notice(error.message));
     } finally {
@@ -3070,12 +3083,12 @@ const sourceDeadlineFormat = new Intl.DateTimeFormat("sv-SE", {
 });
 
 function sourceDeadline(candidate) {
-  return candidate.at ? sourceDeadlineFormat.format(new Date(candidate.at)) + " · 柏林"
-    : candidate.date + "（无具体时刻）";
+  return candidate.at ? sourceDeadlineFormat.format(new Date(candidate.at)) + "· Berlin time"
+    : candidate.date + " (no time specified)";
 }
 
 function sourceDateConflict(review, onSaved) {
-  const panel = h("section", { class: "board-section" }, h("h4", null, "确认采用的截止时间"));
+  const panel = h("section", { class: "board-section" }, h("h4", null, "Confirm deadline"));
   const label = { moodle: "Moodle", gmail: "Gmail", outlook: "Outlook", artemis: "Artemis", tumonline: "TUMonline" };
   const names = candidate => [...new Set(candidate.observations.map(row => {
     const key = row.source.split(":", 1)[0];
@@ -3091,17 +3104,17 @@ function sourceDateConflict(review, onSaved) {
   function render(editing) {
     const saved = review.confirmation;
     if (saved && !editing) {
-      controls.replaceChildren(h("p", { role: "status" }, "已采用 · " + sourceDeadline(saved)),
-        button("修改采用时间", () => render(true)));
+      controls.replaceChildren(h("p", { role: "status" }, "Confirmed · " + sourceDeadline(saved)),
+        button("Change deadline", () => render(true)));
       return;
     }
-    const select = h("select", null, h("option", { value: "" }, "请选择时间"),
+    const select = h("select", null, h("option", { value: "" }, "Select a date and time"),
       review.candidates.map(candidate => h("option", { value: candidate.id },
         sourceDeadline(candidate) + " · " + names(candidate))));
     select.value = saved?.candidate_id || "";
     const status = h("p", { role: "status", class: "small" });
-    const cancel = saved ? button("取消", () => render(false)) : null;
-    const save = button(saved ? "保存采用时间" : "确认采用时间", async () => {
+    const cancel = saved ? button("Cancel", () => render(false)) : null;
+    const save = button(saved ? "Save deadline" : "Confirm deadline", async () => {
       save.disabled = select.disabled = true;
       if (cancel) cancel.disabled = true;
       try {
@@ -3117,7 +3130,7 @@ function sourceDateConflict(review, onSaved) {
     }, "btn primary");
     save.disabled = !select.value;
     select.addEventListener("change", () => { save.disabled = !select.value; });
-    controls.replaceChildren(h("label", null, "采用的截止时间 ", select), " ", save,
+    controls.replaceChildren(h("label", null, "Deadline to use ", select), " ", save,
       ...(cancel ? [" ", cancel] : []), status);
     if (saved) select.focus();
   }
@@ -3127,7 +3140,7 @@ function sourceDateConflict(review, onSaved) {
 
 function dateReviewCard(item, conflict, onSaved) {
   const review = item.date_review;
-  const sourceLabels = { gmail: "Gmail 原邮件", outlook: "Outlook 原邮件" };
+  const sourceLabels = { gmail: "Gmail message", outlook: "Outlook message" };
   const sourceName = sourceLabels[item.source.split(":", 1)[0]] || item.source;
   const source = external(item.url, sourceName) || sourceName;
   const due = item.times.due;
@@ -3136,31 +3149,31 @@ function dateReviewCard(item, conflict, onSaved) {
   const actions = h("div");
   const card = h("section", { class: "board-section" },
     h("h3", null, item.title),
-    h("p", { class: "muted small" }, item.course || item.course_key || "课程待核对", " · ", source),
-    h("p", null, "原始截止日期 ", h("code", null, item.times.due.raw)),
-    match && !conflict ? h("p", { class: "small" }, external(match.url, "可能对应的 Moodle 截止时间"), " · ", boardWhen(match.due_at),
-      match.different ? chip("与邮件日期不同", "warn") : null) : null,
+    h("p", { class: "muted small" }, item.course || item.course_key || "Course to be confirmed", " · ", source),
+    h("p", null, "Original deadline ", h("code", null, item.times.due.raw)),
+    match && !conflict ? h("p", { class: "small" }, external(match.url, "Possible Moodle match"), " · ", boardWhen(match.due_at),
+      match.different ? chip("Differs from the email date", "warn") : null) : null,
     status, actions, conflict ? sourceDateConflict(conflict, onSaved) : null);
   if (!review) {
-    status.textContent = item.due_at ? "归一化截止时间 · " + boardWhen(item.due_at)
-      : due.date ? "归一化日期 · " + due.date : "具体时间待核对";
+    status.textContent = item.due_at ? "Normalized deadline · " + boardWhen(item.due_at)
+      : due.date ? "Normalized date · " + due.date : "Time needs review";
     return card;
   }
 
   function render(editing = !review.confirmation) {
     const saved = review.confirmation;
-    status.textContent = saved ? "已确认日期 · " + saved.date
-      : review.reason === "year_inferred" ? "待核对 · 年份由邮件时间推断" : "待核对";
+    status.textContent = saved ? "Confirmed date · " + saved.date
+      : review.reason === "year_inferred" ? "Review needed · Year inferred from the email date" : "Review needed";
     if (!editing) {
-      actions.replaceChildren(button("修改日期", () => render(true)));
+      actions.replaceChildren(button("Change date", () => render(true)));
       return;
     }
-    const select = h("select", null, h("option", { value: "" }, "请选择日期"),
+    const select = h("select", null, h("option", { value: "" }, "Select a date"),
       review.candidates.map((date, index) =>
-        h("option", { value: date }, date + (review.candidates.length === 1 ? "" : index === 0 ? "（日/月/年）" : "（月/日/年）"))));
+        h("option", { value: date }, date + (review.candidates.length === 1 ? "" : index === 0 ? " (day/month/year)" : " (month/day/year)"))));
     select.value = saved?.date || "";
-    const cancel = saved ? button("取消", () => render(false)) : null;
-    const confirm = button(saved ? "保存修改" : "确认日期", async () => {
+    const cancel = saved ? button("Cancel", () => render(false)) : null;
+    const confirm = button(saved ? "Save changes" : "Confirm date", async () => {
       confirm.disabled = select.disabled = true;
       if (cancel) cancel.disabled = true;
       try {
@@ -3176,7 +3189,7 @@ function dateReviewCard(item, conflict, onSaved) {
     }, "btn primary");
     confirm.disabled = !select.value;
     select.addEventListener("change", () => { confirm.disabled = !select.value; });
-    actions.replaceChildren(h("label", null, "日期解释 ", select), " ", confirm, ...(cancel ? [" ", cancel] : []));
+    actions.replaceChildren(h("label", null, "Date interpretation ", select), " ", confirm, ...(cancel ? [" ", cancel] : []));
     if (saved) select.focus();
   }
 
@@ -3188,24 +3201,24 @@ function dateReviewCard(item, conflict, onSaved) {
 
 // The intelligent layer (planner_core) reports these codes; keep the labels short here.
 const SP_RULES = {
-  C2_IMPLAUSIBLE_TIME: "时间可疑",
-  C3_PAST_DUE: "已经过期",
-  C4_DUPLICATE_UNMERGED: "重复未合并",
-  C5_TIME_OVERLAP: "时间重叠",
-  C6_DEADLINE_LATE: "晚于截止",
-  C7_DAILY_OVERLOAD: "单日超量",
-  C8_COMMUTE_GAP: "通勤不足",
-  C9_CAPACITY_DEFICIT: "时间不够",
-  C10_HIGH_PRIORITY_DROPPED: "高优先级被放弃",
-  C11_OUTSIDE_WAKING: "睡眠时段",
-  C12_COMMITMENT_OVERLAP: "课表重叠"
+  C2_IMPLAUSIBLE_TIME: "Unlikely time",
+  C3_PAST_DUE: "Overdue",
+  C4_DUPLICATE_UNMERGED: "Possible duplicate",
+  C5_TIME_OVERLAP: "Time overlap",
+  C6_DEADLINE_LATE: "After deadline",
+  C7_DAILY_OVERLOAD: "Daily limit exceeded",
+  C8_COMMUTE_GAP: "Insufficient travel time",
+  C9_CAPACITY_DEFICIT: "Insufficient time",
+  C10_HIGH_PRIORITY_DROPPED: "High-priority task omitted",
+  C11_OUTSIDE_WAKING: "Outside waking hours",
+  C12_COMMITMENT_OVERLAP: "Timetable overlap"
 };
 const SP_DROP = {
-  DEADLINE_PASSED: "截止已过",
-  DEADLINE_TOO_OLD: "过期太久",
-  TASK_TOO_LONG: "任务太长",
-  CAPACITY_DEFICIT: "本周时间不够",
-  NO_FREE_SLOT: "没有合适空档"
+  DEADLINE_PASSED: "Deadline passed",
+  DEADLINE_TOO_OLD: "Deadline too far in the past",
+  TASK_TOO_LONG: "Task too long",
+  CAPACITY_DEFICIT: "Weekly capacity exceeded",
+  NO_FREE_SLOT: "No suitable time slot"
 };
 
 function spIso(day) {
@@ -3232,9 +3245,9 @@ function spMeter(value) {
 async function viewSmartPlan(arg) {
   const week = /^\d{4}-\d{2}-\d{2}$/.test(arg || "") ? arg : null;
   const body = h("div", { class: "sp-host" });
-  show(pageHead("智能排程", "把检查记录、能力画像和约束求解合成一周计划。",
-       "这一页只在本机计算，不写计划文件。排程器优先用 CP-SAT；没有 OR-Tools 时自动退回纯 Python 兜底。",
-       h("a", { class: "btn", href: "#/date-review" + (week ? "/" + week : "") }, "归一化确认")),
+  show(pageHead("Smart Plan", "Build a weekly plan from coursework, progress, and scheduling constraints.",
+       "The preview runs locally. Scheduling uses CP-SAT when OR-Tools is available and a Python solver otherwise.",
+       h("a", { class: "btn", href: "#/date-review" + (week ? "/" + week : "") }, "Date Review")),
        body);
   await load(body, async () => {
     const [report, dates] = await Promise.all([
@@ -3244,7 +3257,7 @@ async function viewSmartPlan(arg) {
     const reviews = (dates.items || []).filter(item => item.date_review || item.source_date_review);
     const cards = dateReviewCards(reviews, () => {
       if (!body.isConnected) return;
-      toast("确认已保存，正在重新排程。");
+      toast("Deadline saved. Updating the schedule.");
       viewSmartPlan(week);
       $("#main").focus();
     });
@@ -3254,7 +3267,7 @@ async function viewSmartPlan(arg) {
         (item.date_review && !item.date_review.confirmation) ||
         (item.source_date_review && !item.source_date_review.confirmation));
       const reviewPanel = h("details", { class: "card sp-card", open: pending },
-        h("summary", null, "归一化确认"),
+        h("summary", null, "Date Review"),
         dates.error ? notice(dates.error) : cards);
       return [reviewPanel, reportBody];
     }
@@ -3276,22 +3289,22 @@ function smartPlanPage(report) {
     days.push(spIso(day));
   }
   const nav = h("div", { class: "toolbar sp-nav" },
-    button("← 上一周", () => { location.hash = "#/smart-plan/" + spShiftWeek(week, -1); }),
-    button("回到本周", () => { location.hash = "#/smart-plan"; }),
-    button("下一周 →", () => { location.hash = "#/smart-plan/" + spShiftWeek(week, 1); }),
+    button("← Previous week", () => { location.hash = "#/smart-plan/" + spShiftWeek(week, -1); }),
+    button("This week", () => { location.hash = "#/smart-plan"; }),
+    button("Next week →", () => { location.hash = "#/smart-plan/" + spShiftWeek(week, 1); }),
     h("span", { class: "grow" }),
-    chip(report.mode === "demo" ? "演示数据" : "真实 Planner 数据", report.mode === "demo" ? "warn" : "ok"),
-    chip(plan.solver === "cpsat" ? "CP-SAT" : "Python 兜底", "accent"),
-    h("span", { class: "muted small" }, "周 " + week + " – " + end));
+    chip(report.mode === "demo" ? "Demo data" : "Your planner data", report.mode === "demo" ? "warn" : "ok"),
+    chip(plan.solver === "cpsat" ? "CP-SAT" : "Python fallback", "accent"),
+    h("span", { class: "muted small" }, "Week " + week + " – " + end));
 
   const hero = h("section", { class: "card sp-hero" },
-    h("p", { class: "sp-kicker" }, "本周闭环结果"),
-    h("h2", { class: "sp-headline" }, summary.headline || "还没有可显示的结果。"),
+    h("p", { class: "sp-kicker" }, "Weekly schedule"),
+    h("h2", { class: "sp-headline" }, summary.headline || "No scheduling results yet."),
     h("div", { class: "sp-stats" },
-      h("div", { class: "sp-stat" }, h("span", null, "排入"), h("strong", null, String(summary.scheduled_tasks || 0)), h("span", null, spHours(summary.scheduled_minutes))),
-      h("div", { class: "sp-stat" }, h("span", null, "按时 / 迟到"), h("strong", null, String(summary.on_time || 0) + " / " + String(summary.late || 0))),
-      h("div", { class: "sp-stat" }, h("span", null, "放弃"), h("strong", null, String(summary.dropped || 0))),
-      h("div", { class: "sp-stat" }, h("span", null, "冲突 / 待确认"), h("strong", null, String((report.conflicts && report.conflicts.summary && report.conflicts.summary.total) || 0) + " / " + String(summary.review || 0)))));
+      h("div", { class: "sp-stat" }, h("span", null, "Scheduled"), h("strong", null, String(summary.scheduled_tasks || 0)), h("span", null, spHours(summary.scheduled_minutes))),
+      h("div", { class: "sp-stat" }, h("span", null, "On time / Late"), h("strong", null, String(summary.on_time || 0) + " / " + String(summary.late || 0))),
+      h("div", { class: "sp-stat" }, h("span", null, "Unscheduled"), h("strong", null, String(summary.dropped || 0))),
+      h("div", { class: "sp-stat" }, h("span", null, "Conflicts / Review"), h("strong", null, String((report.conflicts && report.conflicts.summary && report.conflicts.summary.total) || 0) + " / " + String(summary.review || 0)))));
 
   const warnings = (report.warnings || []).length
     ? notice((report.warnings || []).join(" "), "info") : null;
@@ -3301,7 +3314,7 @@ function smartPlanPage(report) {
     const fixed = commitments.filter(item => item.date === date).sort((a, b) => a.start.localeCompare(b.start));
     const minutes = mine.reduce((total, item) => total + (Number(item.minutes) || 0), 0);
     const day = spDate(date);
-    const label = `${day.getMonth() + 1}/${day.getDate()} ${WEEKDAYS[day.getDay()]}`;
+    const label = DAY_WITH_DATE.format(day);
     return h("section", { class: "sp-day" + (date === report.today ? " today" : "") },
       h("header", { class: "sp-day-head" },
         h("span", { class: "sp-day-name" }, label),
@@ -3312,7 +3325,7 @@ function smartPlanPage(report) {
           h("span", { class: "sp-fixed-title" }, item.title),
           item.location ? h("span", { class: "sp-loc" }, item.location) : null))) : null,
       mine.length ? h("div", { class: "sp-items" }, mine.map(item => smartPlanItem(item, report)))
-        : h("p", { class: "sp-rest" }, fixed.length ? "只有固定安排" : "空闲"));
+        : h("p", { class: "sp-rest" }, fixed.length ? "Fixed commitments only" : "No scheduled work"));
   }));
 
   const columns = h("div", { class: "sp-columns" },
@@ -3326,8 +3339,8 @@ function smartPlanPage(report) {
   return h("div", { class: "sp-page" },
     hero, nav, warnings, grid,
     h("p", { class: "sp-legend muted small" },
-      "排程解释都来自固定课表、每日上限和截止时间；" +
-      "排不下的任务会写清原因（时间不够 / 任务太长 / 过期太久），不会假装排得下。"),
+      "Scheduling reasons come from fixed commitments, daily limits, and deadlines. " +
+      "Unscheduled tasks include the constraint that blocked them."),
     columns);
 }
 
@@ -3336,7 +3349,7 @@ function smartPlanItem(item, report) {
   const summary = facts.find(fact => fact.kind === "summary");
   const more = facts.filter(fact => fact.kind !== "summary");
   const title = h("div", { class: "sp-item-title" }, item.title);
-  const meta = [item.course_key || "", item.chunk_count > 1 ? `第 ${item.chunk_index + 1}/${item.chunk_count} 段` : ""]
+  const meta = [item.course_key || "", item.chunk_count > 1 ? `Part ${item.chunk_index + 1}/${item.chunk_count}` : ""]
     .filter(Boolean).join(" · ");
   return h("div", { class: "sp-item p" + (Number(item.priority) || 3) },
     h("div", { class: "sp-item-top" },
@@ -3345,19 +3358,19 @@ function smartPlanItem(item, report) {
     title,
     meta ? h("div", { class: "sp-item-meta muted small" }, meta) : null,
     more.length ? h("details", { class: "sp-why" },
-      h("summary", null, summary ? summary.text : "为什么排在这里"),
+      h("summary", null, summary ? summary.text : "Why this time?"),
       more.map(fact => h("p", null, fact.text))) : null);
 }
 
 function smartProfileCard(profile) {
   const courses = (profile && profile.courses) || [];
   if (!courses.length) {
-    return h("div", { class: "card sp-card" }, h("h3", null, "能力画像"),
-      empty("还没有足够的学习记录（测验、完成度或自评）。"));
+    return h("div", { class: "card sp-card" }, h("h3", null, "Learning profile"),
+      empty("More quiz results, progress, or self-assessments are needed to estimate mastery."));
   }
   return h("div", { class: "card sp-card" },
-    h("h3", null, "能力画像"),
-    h("p", { class: "muted small" }, "由小测、任务完成度和自评估计；不确定性越高，越应该用一次小测来校准。"),
+    h("h3", null, "Learning profile"),
+    h("p", { class: "muted small" }, "Estimates use quiz results, task progress, and self-assessment. Take a short quiz to refine uncertain estimates."),
     courses.map(course => {
       const weak = [...(course.topics || [])].sort((a, b) => (a.mastery || 0) - (b.mastery || 0)).slice(0, 3);
       return h("div", { class: "sp-course" },
@@ -3368,22 +3381,22 @@ function smartProfileCard(profile) {
         weak.map(topic => h("div", { class: "sp-topic" },
           h("span", null, topic.topic),
           h("span", { class: "muted small" },
-            Math.round((topic.mastery || 0) * 100) + "% · 不确定 " + Math.round((topic.uncertainty || 0) * 100) + "%"))));
+            Math.round((topic.mastery || 0) * 100) + "% · Uncertainty " + Math.round((topic.uncertainty || 0) * 100) + "%"))));
     }));
 }
 
 function smartReviewCard(rows) {
   if (!(rows || []).length) {
-    return h("div", { class: "card sp-card" }, h("h3", null, "考前复习预算"),
-      empty("最近没有考试，暂不分配复习预算。"));
+    return h("div", { class: "card sp-card" }, h("h3", null, "Exam review budget"),
+      empty("No upcoming exams to allocate review time for."));
   }
   return h("div", { class: "card sp-card" },
-    h("h3", null, "考前复习预算"),
-    h("p", { class: "muted small" }, "按「薄弱程度 × 考试权重 × 遗忘速度」分配，最多 8 个知识点。"),
+    h("h3", null, "Exam review budget"),
+    h("p", { class: "muted small" }, "Time is allocated to up to eight concepts based on mastery, exam weight, and forgetting rate."),
     (rows || []).map(row => h("div", { class: "sp-review" },
       h("div", { class: "sp-course-head" },
         h("span", null, row.title),
-        h("span", { class: "muted small" }, String(row.minutes) + " 分钟 · P" + row.priority)),
+        h("span", { class: "muted small" }, String(row.minutes) + " min · P" + row.priority)),
       h("p", { class: "small muted" }, row.reason || ""))));
 }
 
@@ -3391,39 +3404,39 @@ function smartConflictCard(report) {
   const conflicts = (report && report.conflicts && report.conflicts.conflicts) || [];
   const review = (report && report.conflicts && report.conflicts.needs_review) || [];
   return h("div", { class: "card sp-card" },
-    h("h3", null, "冲突与待确认"),
+    h("h3", null, "Conflicts and items to review"),
     conflicts.length ? h("div", { class: "sp-conflicts" }, conflicts.slice(0, 8).map(item =>
       h("div", { class: "sp-conflict" },
         h("div", { class: "sp-conflict-head" },
           chip(SP_RULES[item.rule] || item.rule, item.severity === "blocking" ? "bad" : "warn"),
           h("span", { class: "muted small" }, item.date || "")),
-        h("p", null, item.detail || item.explanation || "")))) : empty("没有检测到冲突。"),
+        h("p", null, item.detail || item.explanation || "")))) : empty("No conflicts detected."),
     review.length ? h("div", null,
-      h("h4", null, "待人工确认"),
+      h("h4", null, "Needs review"),
       review.slice(0, 6).map(item => h("div", { class: "sp-review" },
         h("div", { class: "sp-course-head" }, h("span", null, item.title),
           h("span", { class: "muted small" }, Math.round((item.confidence || 0) * 100) + "%")),
-        h("p", { class: "small muted" }, (item.reasons || []).join("；"))))) : null);
+        h("p", { class: "small muted" }, (item.reasons || []).join(" · "))))) : null);
 }
 
 function smartHeldCard(rows) {
   if (!(rows || []).length) return null;
   return h("div", { class: "card sp-card" },
-    h("h3", null, "等确认后再排"),
-    h("p", { class: "muted small" }, "数据还不确定的任务不会进入排程，避免把猜测写进计划。"),
+    h("h3", null, "Awaiting confirmation"),
+    h("p", { class: "muted small" }, "Confirm these tasks before they enter the schedule."),
     (rows || []).map(item => {
       const reasons = (item.issues || []).filter(issue => issue.review).map(issue => issue.detail);
       return h("div", { class: "sp-review" },
         h("div", { class: "sp-course-head" }, h("span", null, item.title),
           h("span", { class: "muted small" }, Math.round((item.confidence || 0) * 100) + "%")),
-        h("p", { class: "small muted" }, reasons.join("；") || "置信度低于门槛。"));
+        h("p", { class: "small muted" }, reasons.join(" · ") || "Confidence is below the scheduling threshold."));
     }));
 }
 
 function smartDroppedCard(rows) {
   if (!(rows || []).length) return null;
   return h("div", { class: "card sp-card" },
-    h("h3", null, "没有排入的任务"),
+    h("h3", null, "Unscheduled tasks"),
     (rows || []).map(item => h("div", { class: "sp-review" },
       h("div", { class: "sp-course-head" },
         h("span", null, item.title),
@@ -3439,33 +3452,33 @@ function smartSourcesCard(report) {
   const normalization = report.normalization || {};
   const codes = normalization.error_counts || {};
   return h("div", { class: "card sp-card" },
-    h("h3", null, "数据与归一化"),
+    h("h3", null, "Sources and normalization"),
     h("p", { class: "muted small" },
-      `来源记录 ${sources.observations || 0} 条 → 合并为 ${normalization.tasks || 0} 条任务；` +
-      `合并 ${normalization.merged || 0} 条，待确认 ${normalization.requires_review || 0} 条。`),
+      `${countText(sources.observations || 0, "source record")} → ${countText(normalization.tasks || 0, "task")}. ` +
+      `${normalization.merged || 0} merged, ${normalization.requires_review || 0} to review.`),
     Object.keys(codes).length
-      ? h("p", { class: "muted small" }, "合并时发现：" +
-          Object.entries(codes).map(([code, count]) => code + "×" + count).join("、"))
+      ? h("p", { class: "muted small" }, "Found during normalization · " +
+          Object.entries(codes).map(([code, count]) => code + "×" + count).join(", "))
       : null,
     h("p", { class: "muted small" },
-      `固定安排 ${sources.commitments || 0} 项；学习事件 ${sources.events || 0} 条。`));
+      `${countText(sources.commitments || 0, "fixed commitment")} · ${countText(sources.events || 0, "learning event")}`));
 }
 
 
 // ---------------------------------------------------------------- page: conflicts & changes
 
 const CONFLICT_RULES = {
-  R0_UNCERTAIN_INPUT: "信息不全",
-  R1_TIME_OVERLAP: "时间重叠",
-  R2_COMMUTE: "通勤冲突",
-  R3_SOURCE_CONFLICT: "来源矛盾",
-  R4_ANCHOR_BROKEN: "锚点失效",
-  R5_DEADLINE_INVERSION: "截止倒挂",
-  R6_RECURRENCE: "重复调课",
-  R8_HARD_CONSTRAINT: "硬约束"
+  R0_UNCERTAIN_INPUT: "Missing information",
+  R1_TIME_OVERLAP: "Time overlap",
+  R2_COMMUTE: "Travel time conflict",
+  R3_SOURCE_CONFLICT: "Conflicting sources",
+  R4_ANCHOR_BROKEN: "Fixed commitment moved",
+  R5_DEADLINE_INVERSION: "Deadline precedes class",
+  R6_RECURRENCE: "Recurring change",
+  R8_HARD_CONSTRAINT: "Hard constraint"
 };
 
-function conflictRule(rule) { return CONFLICT_RULES[rule] || rule || "其他"; }
+function conflictRule(rule) { return CONFLICT_RULES[rule] || rule || "Other"; }
 function conflictSeverity(item) {
   return item.severity === "blocking" ? "bad" : item.severity === "warning" ? "warn" : "accent";
 }
@@ -3478,30 +3491,30 @@ function commuteSection(c) {
   const missing = c.missing_pairs || [];
   const table = h("table", { class: "cf-table" },
     h("thead", null, h("tr", null,
-      h("th", null, "从"), h("th", null, "到"),
-      h("th", null, "步行"), h("th", null, "骑车"), h("th", null, "数据来源"))),
+      h("th", null, "From"), h("th", null, "To"),
+      h("th", null, "Walk"), h("th", null, "Bike"), h("th", null, "Source"))),
     h("tbody", null, rows.map(r => h("tr", null,
       h("td", null, r.from || ""), h("td", null, r.to || ""),
-      h("td", null, String(r.walk) + " 分"), h("td", null, String(r.bike) + " 分"),
+      h("td", null, String(r.walk) + " min"), h("td", null, String(r.bike) + " min"),
       h("td", { class: "muted small" }, r.source || "")))));
   return h("div", { class: "card cf-commute-card" },
     h("div", { class: "toolbar" },
-      chip("通勤时间参考表", "accent"),
-      chip(c.loaded ? "已载入 " + rows.length + " 组" : "未配置", c.loaded ? "ok" : "warn"),
+      chip("Travel times", "accent"),
+      chip(c.loaded ? countText(rows.length, "route") + " loaded" : "Not set up", c.loaded ? "ok" : "warn"),
       h("span", { class: "grow" }),
-      h("span", { class: "muted small" }, c.loaded ? String(c.source || "") : "运行 commute-init 生成模板")),
+      h("span", { class: "muted small" }, c.loaded ? String(c.source || "") : "Run commute-init to create a template")),
     c.loaded && rows.length ? table
-      : notice(c.loaded ? "通勤表里还没有实测的地点对。" :
-        "还没有 通勤时间.json。创建后通勤冲突会按地点对比较步行/骑车；目前退回固定 20 分钟缓冲。", "info"),
+      : notice(c.loaded ? "No measured travel routes yet." :
+        "The travel-time file is missing. The checker uses a 20-minute estimate until you add walking and cycling times.", "info"),
     c.loaded ? h("p", { class: "small muted" },
-      "每条记录额外加 " + String(c.safety_buffer_minutes) + " 分钟安全余量；未收录的地点对退回 " +
-      String(c.fallback_minutes) + " 分钟保守估算，只提醒、不阻断。") : null,
+      "Each route includes a safety buffer of " + String(c.safety_buffer_minutes) + " min. Unlisted routes use a " +
+      String(c.fallback_minutes) + " min estimate and generate warnings.") : null,
     missing.length ? h("p", { class: "small muted" },
-      "还有 " + String(missing.length) + " 组地点对没测量：" +
-      missing.slice(0, 6).map(p => p.from + " ↔ " + p.to).join("、") +
+      "Unmeasured routes (" + String(missing.length) + ") · " +
+      missing.slice(0, 6).map(p => p.from + " ↔ " + p.to).join(", ") +
       (missing.length > 6 ? " …" : "")) : null,
     h("p", { class: "small muted" },
-      "数值是人工在路线规划工具里分别查步行/骑车后录入的离线参考值；运行时不联网、不调用地图服务、不含密钥。"));
+      "Walking and cycling estimates are entered manually and used offline."));
 }
 
 function commuteDetail(item) {
@@ -3510,20 +3523,20 @@ function commuteDetail(item) {
   const mode = (label, key, needed) => {
     const ok = c.gap_minutes >= needed;
     return h("span", { class: "cf-mode " + (ok ? "ok" : "no") },
-      label + " " + String(c[key] + c.buffer) + " 分（" + (ok ? "够" : "不够") + "）");
+      label + " " + String(c[key] + c.buffer) + " min (" + (ok ? "enough time" : "too little time") + ")");
   };
   return h("div", { class: "cf-commute" },
     h("span", { class: "muted small" }, (c.from || "?") + " → " + (c.to || "?")),
-    h("span", { class: "muted small" }, "可用间隔 " + String(c.gap_minutes) + " 分 · 余量 " + String(c.buffer) + " 分"),
-    mode("步行", "walk", c.walk_needed),
-    mode("骑车", "bike", c.bike_needed),
-    c.estimated ? chip("估算值，建议实测", "warn") : chip(String(c.source || "实测"), "ok"));
+    h("span", { class: "muted small" }, "Available gap " + String(c.gap_minutes) + " min · Buffer " + String(c.buffer) + " min"),
+    mode("Walk", "walk", c.walk_needed),
+    mode("Bike", "bike", c.bike_needed),
+    c.estimated ? chip("Estimated. Check travel time.", "warn") : chip(String(c.source || "Measured"), "ok"));
 }
 
 async function viewConflicts() {
   const body = h("div");
-  show(pageHead("冲突与变更", "检查调课后的时间重叠和通勤时间。",
-       "冲突检测在本机进行。主动导入课表时会读取 TUMonline 日历。每条变更建议都附带来源。"),
+  show(pageHead("Conflicts and Changes", "Check timetable changes for overlaps and travel time.",
+       "Conflict checks run locally. Import your timetable from TUMonline and review the source for each proposed change."),
        body);
   await load(body, async () => conflictsPage(await api("/conflicts")));
 }
@@ -3533,77 +3546,77 @@ function conflictsPage(data) {
   const ackOne = async id => {
     try {
       await api("/conflicts/ack", { ids: [id], confirm: true });
-      toast("已标记处理；计划和课表都没有改动。");
+      toast("Marked as reviewed.");
       await refresh();
     } catch (e) { toast(e.message, true); }
   };
   const ingest = async () => {
     const box = h("textarea", { rows: "12", class: "cf-input", spellcheck: "false",
-      placeholder: '粘贴 [{"id":"chg-001", ...}] 或 {"changes":[...]}' });
-    const ok = await confirmDialog("导入调课通知", [
-      h("p", { class: "muted small" }, "只在本地合并到 变更.json，不联网、不改计划。相同 id 会覆盖旧记录。"), box
-    ], "导入并检测");
+      placeholder: 'Paste [{"id":"chg-001", ...}] or {"changes":[...]}' });
+    const ok = await confirmDialog("Import timetable changes", [
+      h("p", { class: "muted small" }, "Changes are saved locally. An existing change with the same ID is replaced."), box
+    ], "Import and check");
     if (!ok) return;
     let payload;
     try { payload = JSON.parse(box.value); }
-    catch (e) { toast("不是有效的 JSON。", true); return; }
+    catch (e) { toast("Enter valid JSON.", true); return; }
     const changes = Array.isArray(payload) ? payload : payload && payload.changes;
-    if (!Array.isArray(changes) || !changes.length) { toast("需要非空的变更数组。", true); return; }
+    if (!Array.isArray(changes) || !changes.length) { toast("Provide a list with at least one timetable change.", true); return; }
     try {
       await api("/conflicts/ingest", { changes, confirm: true });
-      toast("已导入，正在重新检测。");
+      toast("Changes imported. Checking for conflicts.");
       await refresh();
     } catch (e) { toast(e.message, true); }
   };
   const importCommute = async () => {
     const box = h("textarea", { rows: "10", class: "cf-input", spellcheck: "false",
-      placeholder: '粘贴 {"entries":[{"from":"HN · Campus","to":"Bahnhof","walk":18,"bike":8}]}' });
-    const ok = await confirmDialog("录入通勤时间", [
+      placeholder: 'Paste {"entries":[{"from":"HN · Campus","to":"Bahnhof","walk":18,"bike":8}]}' });
+    const ok = await confirmDialog("Add travel times", [
       h("p", { class: "muted small" },
-        "把路线规划工具里分别查到的步行/骑车分钟数粘进来；只更新 通勤时间.json，不改计划、不联网。相同地点对会覆盖旧值。"), box
-    ], "保存并重新检测");
+        "Paste walking and cycling times in minutes. New values replace existing times for the same route."), box
+    ], "Save and recheck");
     if (!ok) return;
     let payload;
     try { payload = JSON.parse(box.value); }
-    catch (e) { toast("不是有效的 JSON。", true); return; }
+    catch (e) { toast("Enter valid JSON.", true); return; }
     const entries = Array.isArray(payload) ? payload : payload && payload.entries;
-    if (!Array.isArray(entries) || !entries.length) { toast("需要非空的 entries 数组。", true); return; }
+    if (!Array.isArray(entries) || !entries.length) { toast("Provide an entries list with at least one route.", true); return; }
     try {
       await api("/conflicts/commute", { entries, confirm: true });
-      toast("通勤时间已更新，正在重新检测。");
+      toast("Travel times saved. Checking for conflicts.");
       await refresh();
     } catch (e) { toast(e.message, true); }
   };
 
-  const calendarButton = button("导入 TUMonline 课表…", async () => {
+  const calendarButton = button("Import TUMonline timetable…", async () => {
     calendarButton.disabled = true;
     try {
       const today = berlinDate();
       const first = h("input", { type: "date", class: "field", value: data.semester?.start || shiftDays(today, -7) });
       const last = h("input", { type: "date", class: "field", value: data.semester?.end || shiftDays(today, 120) });
-      const read = await confirmDialog("读取 TUMonline 课表", [
-        h("p", { class: "small muted" }, "选择要读取的日期。首次导入时，这个区间将成为冲突检测的学期范围。"),
-        h("label", { class: "form-row" }, h("span", null, "开始日期"), first),
-        h("label", { class: "form-row" }, h("span", null, "结束日期"), last),
-      ], "读取并预览");
+      const read = await confirmDialog("Read TUMonline timetable", [
+        h("p", { class: "small muted" }, "Choose the dates to import. Your first import sets the date range for conflict checks."),
+        h("label", { class: "form-row" }, h("span", null, "Start date"), first),
+        h("label", { class: "form-row" }, h("span", null, "End date"), last),
+      ], "Read and preview");
       if (!read) return;
-      if (!first.value || !last.value || first.value > last.value) throw new ApiError("请选择有效的开始和结束日期。");
+      if (!first.value || !last.value || first.value > last.value) throw new ApiError("Choose a valid start and end date.");
       const period = { start: first.value, end: last.value };
       const preview = await api("/conflicts/calendar", period);
       if (!calendarButton.isConnected) return;
-      const counts = `可新增 ${preview.new} 项，已有 ${preview.existing} 项，原安排与日历不同 ${preview.different} 项，略过 ${preview.skipped} 项。`;
-      const differenceHint = preview.different ? "时间或地点不同的条目已保留原安排。可通过「导入调课通知」提交核实后的变更。" : "";
+      const counts = `${preview.new} new, ${preview.existing} already present, ${preview.different} changed, ${preview.skipped} skipped.`;
+      const differenceHint = preview.different ? "Existing events with a different time or location are kept. Use Import timetable changes to submit verified changes." : "";
       if (!preview.new) { toast(counts + differenceHint); return; }
-      const save = await confirmDialog("确认导入 TUMonline 课表", [
+      const save = await confirmDialog("Confirm timetable import", [
         h("p", null, counts),
         differenceHint ? h("p", { class: "small muted" }, differenceHint) : null,
         h("ul", { class: "small" }, preview.examples.map(c => h("li", null,
-          `${c.date} ${c.start}–${c.end} · ${c.title} · ${c.location || "地点待确认"}`))),
-        preview.new > preview.examples.length ? h("p", { class: "small muted" }, `上面显示前 ${preview.examples.length} 项。`) : null,
-      ], `导入 ${preview.new} 项`);
+          `${c.date} ${c.start}–${c.end} · ${c.title} · ${c.location || "Location to be confirmed"}`))),
+        preview.new > preview.examples.length ? h("p", { class: "small muted" }, `Showing the first ${countText(preview.examples.length, "event")}.`) : null,
+      ], `Import ${countText(preview.new, "event")}`);
       if (!save) return;
       const result = await api("/conflicts/calendar", { ...period, preview: preview.preview, confirm: true });
-      toast(`已导入 ${result.imported} 项课表安排。`);
+      toast(`Imported ${countText(result.imported, "event")}.`);
       if (calendarButton.isConnected) await refresh();
     } catch (e) { toast(e.message, true); }
     finally { calendarButton.disabled = false; }
@@ -3611,53 +3624,53 @@ function conflictsPage(data) {
 
   const actions = h("div", { class: "toolbar" },
     calendarButton,
-    button("导入调课通知…", ingest, "btn ghost"),
-    button("录入通勤时间…", importCommute, "btn ghost"),
-    button("重新读取", () => refresh(), "btn ghost"),
+    button("Import timetable changes…", ingest, "btn ghost"),
+    button("Add travel times…", importCommute, "btn ghost"),
+    button("Refresh", () => refresh(), "btn ghost"),
     h("span", { class: "grow" }),
-    h("span", { class: "muted small" }, data.timezone ? "时区 " + data.timezone : ""));
+    h("span", { class: "muted small" }, data.timezone ? "Time zone " + data.timezone : ""));
 
   if (data.setup_required) {
     return [actions,
-      notice(data.hint || "还没有安排基线。", "info"),
+      notice(data.hint || "No baseline timetable yet.", "info"),
       h("div", { class: "card" },
-        h("p", null, "手动建课表时，在项目目录运行下面两条命令，再填写生成的文件。"),
+        h("p", null, "To create a timetable manually, run these commands in the project directory and fill in the generated files."),
         h("pre", { class: "code" }, "python -I conflict_engine.py init\npython -I conflict_engine.py commute-init"),
-        h("p", { class: "muted small" }, "填写时请保留地点和习题组，通勤冲突与分组过滤都依赖这两个字段；地点名再录进通勤时间参考表。"))];
+        h("p", { class: "muted small" }, "Include the location and tutorial group for each event. Use the same location names in the travel-time table."))];
   }
 
   const s = data.summary || {};
   const evidence = item => {
     const e = item.evidence || {};
     return h("details", { class: "cf-evidence" },
-      h("summary", { class: "small" }, "查看依据"),
-      h("p", { class: "small" }, "来源：", e.source || "未记录",
-        " · 身份：", e.confirmed_by || "未知", " · 置信度：", String(item.confidence ?? "")),
-      e.quote ? h("p", { class: "cf-quote small" }, "原文：" + e.quote) : null,
+      h("summary", { class: "small" }, "View evidence"),
+      h("p", { class: "small" }, "Source ", e.source || "Not recorded",
+        " · Role ", e.confirmed_by || "Unknown", " · Confidence ", String(item.confidence ?? "")),
+      e.quote ? h("p", { class: "cf-quote small" }, "Original text " + e.quote) : null,
       item.commute && !item.commute.estimated
-        ? h("p", { class: "small" }, "通勤数据：", item.commute.source || "未记录",
-            item.commute.measured_at ? " · 测量于 " + item.commute.measured_at : "")
+        ? h("p", { class: "small" }, "Travel data ", item.commute.source || "Not recorded",
+            item.commute.measured_at ? " · measured " + item.commute.measured_at : "")
         : null,
-      e.url ? external(e.url, "打开原帖 ↗") : null);
+      e.url ? external(e.url, "Open original ↗") : null);
   };
   const card = (item, kind) => h("div", { class: "card" },
     h("div", { class: "toolbar" },
       chip(conflictRule(item.rule), kind === "review" ? "accent" : conflictSeverity(item)),
-      item.severity ? chip(item.severity === "blocking" ? "阻断" : "提醒", conflictSeverity(item)) : null,
+      item.severity ? chip(item.severity === "blocking" ? "Blocking" : "Warning", conflictSeverity(item)) : null,
       chip(item.date || "", ""),
       item.course_key ? chip(item.course_key, "accent") : null,
-      item.recurrence_week ? chip("第 " + item.recurrence_week + " 周", "warn") : null,
+      item.recurrence_week ? chip("Week " + item.recurrence_week, "warn") : null,
       h("span", { class: "grow" }),
-      item.acked ? chip("已处理", "ok")
-        : button("标记已处理", () => ackOne(item.id), "btn tiny")),
+      item.acked ? chip("Reviewed", "ok")
+        : button("Mark as reviewed", () => ackOne(item.id), "btn tiny")),
     h("p", null, item.explanation || item.reason || ""),
     commuteDetail(item),
     (item.suggestions || []).length
       ? h("ul", { class: "small muted" }, item.suggestions.map(x =>
-          h("li", null, (x.note || x.action || "建议") + "（需用户确认）")))
+          h("li", null, (x.note || x.action || "Suggestion") + " (confirmation required)")))
       : null,
     kind === "review"
-      ? h("p", { class: "small muted" }, item.source ? "来源：" + item.source : null)
+      ? h("p", { class: "small muted" }, item.source ? "Source " + item.source : null)
       : evidence(item));
 
   const conflicts = data.conflicts || [];
@@ -3665,24 +3678,24 @@ function conflictsPage(data) {
   const opportunities = data.opportunities || [];
   return [actions,
     h("div", { class: "toolbar" },
-      chip(`阻断 ${s.blocking || 0}`, "bad"),
-      chip(`提醒 ${s.warning || 0}`, "warn"),
-      chip(`待确认 ${s.needs_review || 0}`, "accent"),
-      chip(`空出时段 ${s.opportunities || 0}`, "ok")),
+      chip(`Blocking ${s.blocking || 0}`, "bad"),
+      chip(`Warnings ${s.warning || 0}`, "warn"),
+      chip(`To review ${s.needs_review || 0}`, "accent"),
+      chip(`Freed slots ${s.opportunities || 0}`, "ok")),
     commuteSection(data.commute),
-    h("h2", null, "检测到的冲突"),
+    h("h2", null, "Detected conflicts"),
     conflicts.length
       ? h("div", { class: "list" }, conflicts.map(c => card(c, "conflict")))
-      : empty("目前没有冲突。"),
-    h("h2", null, "待人工确认"),
+      : empty("No conflicts detected."),
+    h("h2", null, "Needs review"),
     reviews.length
       ? h("div", { class: "list" }, reviews.map(r => card(r, "review")))
-      : empty("没有需要人工确认的通知。"),
-    h("h2", null, "空出来的时段（交给排程器）"),
+      : empty("Nothing to review."),
+    h("h2", null, "Freed time slots"),
     opportunities.length
       ? h("div", { class: "list" }, opportunities.map(o =>
           h("div", { class: "card" }, h("p", null, o.explanation || ""))))
-      : empty("没有释放的时段。")];
+      : empty("No time slots freed.")];
 }
 
 // ---------------------------------------------------------------- router
@@ -3693,31 +3706,31 @@ function retrievalParameter(value) {
 }
 
 function viewRetrieval(courseHint, questionHint) {
-  const query = h("input", { class: "field", "aria-label": "检索词", maxlength: 400,
-    value: retrievalParameter(questionHint), placeholder: "术语、课程内容或问题" });
-  const course = h("input", { class: "field", "aria-label": "课程编号", maxlength: 40,
-    value: retrievalParameter(courseHint), placeholder: "课程编号（可选）" });
-  const mode = h("select", { class: "field", "aria-label": "检索模式" },
-    h("option", { value: "keyword" }, "关键词"),
-    h("option", { value: "semantic" }, "语义（需本机模型）"),
-    h("option", { value: "hybrid" }, "混合（需本机模型）"));
+  const query = h("input", { class: "field", "aria-label": "Search query", maxlength: 400,
+    value: retrievalParameter(questionHint), placeholder: "Enter a topic or question" });
+  const course = h("input", { class: "field", "aria-label": "Course code", maxlength: 40,
+    value: retrievalParameter(courseHint), placeholder: "Course code (optional)" });
+  const mode = h("select", { class: "field", "aria-label": "Search mode" },
+    h("option", { value: "keyword" }, "Keyword"),
+    h("option", { value: "semantic" }, "Semantic (local model required)"),
+    h("option", { value: "hybrid" }, "Hybrid (local model required)"));
   const output = h("div", { class: "list", "aria-live": "polite" });
   let revision = 0;
   const search = async () => {
     const current = ++revision;
-    if (!query.value.trim()) { output.replaceChildren(notice("请输入检索词。")); return; }
-    output.replaceChildren(spinner("检索资料"));
+    if (!query.value.trim()) { output.replaceChildren(notice("Enter a search query.")); return; }
+    output.replaceChildren(spinner("Searching materials…"));
     try {
       const result = await api("/retrieval/search", { query: query.value, course: course.value, mode: mode.value });
       if (current !== revision) return;
       const rows = result.results.map(r => h("article", { class: "card" },
         h("h3", null, r.file),
-        h("p", { class: "muted small" }, [r.course, r.page ? "PDF 第 " + r.page + " 页" : ""].filter(Boolean).join(" · ")),
+        h("p", { class: "muted small" }, [r.course, r.page ? "PDF p. " + r.page : ""].filter(Boolean).join(" · ")),
         h("p", null, r.text)));
       output.replaceChildren(...[
-        result.semantic_indexed === false ? notice("这个范围没有匹配当前模型的向量，请先建立语义索引。") : null,
+        result.semantic_indexed === false ? notice("Build the semantic index for this course and model before searching.") : null,
         ...rows,
-        rows.length ? null : empty(result.ready ? "没有找到匹配的资料。" : "请先建立本机索引。"),
+        rows.length ? null : empty(result.ready ? "No matching materials." : "Build the local index before searching."),
       ].filter(Boolean));
     } catch (e) {
       if (current === revision) output.replaceChildren(notice(e.message));
@@ -3725,25 +3738,25 @@ function viewRetrieval(courseHint, questionHint) {
   };
   const rebuild = async () => {
     const semantic = mode.value !== "keyword";
-    const proceed = await confirmDialog("更新本机资料索引",
-      h("p", null, semantic ? "在本机解析资料并生成向量。" : "在本机解析资料并建立关键词索引。"), "更新索引");
+    const proceed = await confirmDialog("Update local index",
+      h("p", null, semantic ? "Read your materials and create embeddings on this computer." : "Read your materials and build a keyword index on this computer."), "Update index");
     if (!proceed) return;
     const current = ++revision;
-    output.replaceChildren(spinner("更新本机索引"));
+    output.replaceChildren(spinner("Updating local index…"));
     try {
       const result = await api("/retrieval/rebuild", { semantic, confirm: true });
       if (current !== revision) return;
-      output.replaceChildren(h("p", null, "更新 " + result.indexed + " 个文件，复用 " + result.unchanged +
-        " 个文件，跳过 " + result.skipped.length + " 个文件。"),
+      output.replaceChildren(h("p", null, result.indexed + " indexed, " + result.unchanged +
+        " reused, " + result.skipped.length + " skipped."),
         h("ul", null, result.skipped.map(r => h("li", null, r.name + " · " + r.reason))));
     } catch (e) {
       if (current === revision) output.replaceChildren(notice(e.message));
     }
   };
   query.addEventListener("keydown", event => { if (event.key === "Enter") search(); });
-  show(pageHead("资料检索", "查找本机课件的原文和页码。"),
+  show(pageHead("Materials Search", "Search local course materials and find the original passage and page."),
     h("div", { class: "toolbar" }, query, course, mode,
-      button("搜索", search, "btn primary"), button("更新索引", rebuild, "btn ghost")),
+      button("Search", search, "btn primary"), button("Update index", rebuild, "btn ghost")),
     output);
   if (query.value) search();
 }
@@ -3768,12 +3781,12 @@ function route() {
   timer.render = timer.tickView = null;
   if (page !== "focus") toggleZen(false);
   if (!token()) {
-    show(h("h1", null, "TUM 学习小助理"),
-         notice("这个页面没有访问权限。请点击桌面上的“TUM 学习小助理”打开（它会自动打开正确的地址）。"));
+    show(h("h1", null, "TUM Study Helper"),
+         notice("Open this page from the Study Helper launcher to start a new session."));
     return;
   }
   if (!timer.state) timerCall("/focus").catch(() => null);  // the title and sidebar show a running timer everywhere
-  if (page === "deadlines") { location.replace("#/history"); return; }  // the old 截止日期 page
+  if (page === "deadlines") { location.replace("#/history"); return; }  // the old deadlines page
   if (page === "focus") viewFocus();
   else if (page === "stats") viewStats(arg === "history" ? "history" : "overview");
   else if (page === "plan" && /^\d{4}-\d{2}-\d{2}$/.test(arg || "")) viewPlan(arg);

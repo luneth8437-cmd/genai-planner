@@ -289,7 +289,7 @@ def view(root, day: str | None = None, today: Date | None = None) -> dict:
     result = {"root": str(root), "today": today_text, "dates": [], "calendar": [], "date": None, "plan": None,
               "states": {}, "feedback": {}, "derived": {}, "previous": None, "status": None, "error": None}
     if not root.is_dir():
-        result["error"] = f"还没有规划文件夹：{root}。每晚的任务第一次运行时会创建它。"
+        result["error"] = f"The Planner folder is missing at {root}. The nightly job creates it on its first run."
         return sibling('planner_presentation').decorate(root, result, sys.modules[__name__])
     result["status"] = load_status(root)
     dates = result["dates"] = plan_dates(root)

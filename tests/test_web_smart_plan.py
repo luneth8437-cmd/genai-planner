@@ -112,7 +112,7 @@ class SmartPlanWebTest(unittest.TestCase):
     def test_rejects_bad_week_and_mode(self):
         status, data = self.get("/api/smart-plan?week=2026-13-40")
         self.assertEqual(status, 400)
-        self.assertTrue("week" in data.get("error", "") or "日期" in data.get("error", ""))
+        self.assertTrue("week" in data.get("error", "") or "date" in data.get("error", ""))
         status, data = self.get("/api/smart-plan?week=2026-12-01")
         self.assertEqual(status, 200)  # non-Monday is normalized to that week
         self.assertEqual(data["week_start"], "2026-11-30")

@@ -641,7 +641,7 @@ function App() {
       style={{ width: '100%', maxWidth: '100%', minWidth: 0, margin: '0 auto', boxSizing: 'border-box', fontFamily: 'system-ui, sans-serif' }}
     >
       {helper && (
-        <nav aria-label="界面切换" style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '10px' }}>
+        <nav aria-label="Switch between apps" style={{ display: 'flex', justifyContent: 'flex-start', marginBottom: '10px' }}>
           <a
             href="/"
             style={{
@@ -658,14 +658,14 @@ function App() {
               textDecoration: 'none',
             }}
           >
-            ← 学习助手
+            ← Study Helper
           </a>
         </nav>
       )}
       {helper?.defaultOrigin && helper.defaultOrigin !== window.location.origin && (
-        <p className="planner-address-notice" lang="zh-CN" role="status">
-          当前地址单独保存选课记录。查看已有计划时，请用原来的浏览器和网址。
-          默认地址为 <strong>{helper.defaultOrigin}</strong>。
+        <p className="planner-address-notice" role="status">
+          This address saves plans separately. Open your original address in the same browser to see existing plans.
+          The default address is <strong>{helper.defaultOrigin}</strong>.
         </p>
       )}
 

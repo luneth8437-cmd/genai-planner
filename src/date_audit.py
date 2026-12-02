@@ -239,9 +239,9 @@ def load_dismissed(root) -> dict:
     except FileNotFoundError:
         return {"version": 1, "dismissed": {}}
     except (OSError, UnicodeDecodeError, ValueError):
-        raise AuditError("漏录忽略.json 无法读取或已损坏，已停止写入以免覆盖。")
+        raise AuditError("Could not read the dismissed dates file. Existing records are safe.")
     if not isinstance(data, dict) or data.get("version") != 1 or not isinstance(data.get("dismissed"), dict):
-        raise AuditError("漏录忽略.json 的格式不认识，已停止写入以免覆盖。")
+        raise AuditError("Unrecognized dismissed dates format. Existing records are safe.")
     return data
 
 
@@ -281,14 +281,14 @@ def audit(root, *, grouped=None, now=None, run=None) -> dict:
 def dismiss(root, ids, reason, *, now=None) -> dict:
     """Mark candidates of the current audit as "not an assessment"; returns what was dismissed."""
     if not isinstance(reason, str) or not reason.strip() or len(reason) > 200:
-        raise AuditError("请写明忽略的原因（最多 200 字）。")
+        raise AuditError("Enter a reason of up to 200 characters.")
     if not ids or any(not isinstance(i, str) or not re.fullmatch(r"[0-9a-f]{12}", i) for i in ids):
-        raise AuditError("漏录编号无效。")
+        raise AuditError("Invalid date ID.")
     root = Path(root)
     current = {c["id"]: c for c in audit(root, now=now)["candidates"]}
     unknown = [i for i in ids if i not in current]
     if unknown:
-        raise AuditError(f"这些编号不在当前的可能漏录里：{'、'.join(unknown)}")
+        raise AuditError(f"These dates are no longer in the review list ({', '.join(unknown)}).")
     at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat(timespec="seconds")
     with _lock, local_lock.directory_lock(root / DISMISSED_FILE, wait=True):
         data = load_dismissed(root)

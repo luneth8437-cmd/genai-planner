@@ -24,23 +24,23 @@ def stress_plan(case):
     import planner
     today = planner.berlin_now().date()
     day, earlier = today.isoformat(), (today - timedelta(days=1)).isoformat()
-    courses = [('INHN0002', '编程基础'), ('INHN0004', '离散结构'), ('INHN0011', '数据库基础'),
-               ('INHN0014', '数学分析'), ('INHN0001', '信息学导论'), ('INHN0003', '计算机结构'),
-               ('CITHN2014', '生成式 AI 基础与应用'), ('MGTHN0133', '创业与家族企业')]
+    courses = [('INHN0002', 'Fundamentals of Programming'), ('INHN0004', 'Discrete Structures'), ('INHN0011', 'Fundamentals of Databases'),
+               ('INHN0014', 'Analysis'), ('INHN0001', 'Introduction to Informatics'), ('INHN0003', 'Computer Architecture'),
+               ('CITHN2014', 'Generative AI Fundamentals and Applications'), ('MGTHN0133', 'Entrepreneurship and Family Business')]
     materials = case.tmp / 'Fictional Course' / 'Official' / 'Slides'
     materials.mkdir(parents=True)
-    notes = materials / '练习课件.pdf'
+    notes = materials / 'Practice Slides.pdf'
     notes.write_bytes(b'%PDF-1.4\n%fictional preview only\n')
-    problem = case.tmp / 'Fictional Course' / 'Practice' / '旧题'
+    problem = case.tmp / 'Fictional Course' / 'Practice' / 'Past Exercise'
     problem.mkdir(parents=True)
     roots = []
     for i in range(73):
         key, name = courses[i % len(courses)]
-        task = {'id': f'root{i}', 'title': f'{name}：第 {i + 1} 项旧任务', 'course_key': key, 'course': name,
+        task = {'id': f'root{i}', 'title': f'{name} · Carryover task {i + 1}', 'course_key': key, 'course': name,
                 'section': 'course', 'kind': 'exercise', 'minutes': 45, 'required': True, 'origin': 'new',
-                'detail': '先尝试完成练习，再对照课件检查。完成标准：写出过程，并记录一个还不理解的问题。'}
+                'detail': 'Solve the exercise, check it against the slides, and note one question to revisit.'}
         if i == 0:
-            task.update(title='旧 Java 题：班级名单', practice={'folder': str(problem), 'tests_total': 9, 'difficulty': 1})
+            task.update(title='Past Java exercise · Class roster', practice={'folder': str(problem), 'tests_total': 9, 'difficulty': 1})
         elif i == 1:
             task['materials'] = [{'path': str(notes), 'pages': [2, 4]}]
         roots.append(task)
@@ -51,27 +51,27 @@ def stress_plan(case):
     fresh = []
     for i in range(10):
         key, name = courses[i % len(courses)]
-        fresh.append({'id': f'new{i}', 'title': ('完成关系模型测验' if i == 0 else f'{name}：本周讲义与练习'),
+        fresh.append({'id': f'new{i}', 'title': ('Complete the relational model quiz' if i == 0 else f"{name} · This week's notes and exercises"),
                       'section': 'course', 'course_key': key, 'course': name, 'kind': 'deadline' if i == 0 else 'lecture',
                       'minutes': 40, 'required': True, 'origin': 'new',
                       'due_at': f'{day}T23:59:00{planner.berlin_now().strftime("%z")[:3]}:{planner.berlin_now().strftime("%z")[3:]}',
-                      'detail': '阅读指定页段，独立写出答案，再回到这里记录完成情况。完成标准：三道题都有完整过程。',
+                      'detail': 'Read the assigned pages and solve all three problems with full workings before marking the task complete.',
                       'materials': [{'path': str(notes), 'pages': [1, 5]}]})
         if i != 0:
             fresh[-1].pop('due_at')
-    for key, name, minutes in [('research', '科研', 80), ('extracurricular', '课外学习', 40)]:
-        fresh.append({'id': key, 'title': name + '（内容自定）', 'section': 'research', 'course_key': key, 'course': name,
+    for key, name, minutes in [('research', 'Research', 80), ('extracurricular', 'Independent study', 40)]:
+        fresh.append({'id': key, 'title': name + ' (choose your own topic)', 'section': 'research', 'course_key': key, 'course': name,
                       'minutes': minutes, 'required': False, 'origin': 'new'})
     carried = [{'id': f'carry{i}', 'title': t['title'], 'detail': t['detail'], 'course_key': t['course_key'], 'course': t['course'],
                 'section': 'course', 'kind': t['kind'], 'minutes': 45, 'required': True, 'origin': 'debt', 'auto_carry': True,
                 'debt_from': earlier, 'carry_of': f'{earlier}/{t["id"]}', 'work_span': {'start': 0, 'end': 2700}} for i, t in enumerate(roots)]
     now = planner.berlin_now().isoformat(timespec='seconds')
     plan = {'version': 1, 'date': day, 'run_id': 'fictional-preview', 'generated_at': now, 'targets': {'course_hours': '6–8'},
-            'tasks': fresh + carried, 'notices': ['今天先完成关系模型测验，再做本周课程任务。', '明天习题课前，整理一道没弄懂的问题。',
-                                                '这条是可折叠提醒，用来验证保存打勾后仍保持展开。', '顺延任务全部保留，按需要展开。'],
-            'upcoming': [{'date': earlier, 'course': '数据库基础', 'title': '旧测验（虚构）'},
-                         {'date': day, 'course': '编程基础', 'title': '今天的练习截止（虚构）', 'time': '23:59'},
-                         {'date': (today + timedelta(days=2)).isoformat(), 'course': '离散结构', 'title': '短测报名（虚构）'}]}
+            'tasks': fresh + carried, 'notices': ["Complete the relational model quiz before starting this week's coursework.", "Bring one open question to tomorrow's tutorial.",
+                                                'Check the practice sheet for the grading criteria.', 'Expand the carryover section when you are ready for earlier tasks.'],
+            'upcoming': [{'date': earlier, 'course': 'Fundamentals of Databases', 'title': 'Past practice quiz'},
+                         {'date': day, 'course': 'Fundamentals of Programming', 'title': "Today's practice exercise deadline", 'time': '23:59'},
+                         {'date': (today + timedelta(days=2)).isoformat(), 'course': 'Discrete Structures', 'title': 'Practice quiz registration'}]}
     planner._write_json(case.planner_dir / '计划' / f'{day}.json', plan)
     planner._write_json(case.planner_dir / '状态.json', {'ok': True, 'state': 'published', 'plan_date': day, 'run_id': 'fictional-preview', 'run_at': now})
     planner._write_json(case.planner_dir / '练习记录.json', {'version': 1, 'problems': [{'folder': str(problem), 'skeleton_sha256': 'framework',
@@ -194,8 +194,8 @@ def board_demo(case):
         if n < 5:
             add("IMG0001", algo, f"Exercises/Tutorial {n:02d} - Sample Solution.pdf", 5, seen + 3)
     add("IMG0001", algo, "Exams/Endterm 2029.pdf", 14, -40)
-    add("IMG0001", algo, "Other/复习笔记.md", None, -40,
-        "命题与真值表。真值表逐行列出变量的所有真假组合，以及命题在每种组合下的真值。")
+    add("IMG0001", algo, "Other/Review Notes.md", None, -40,
+        "Propositions and truth tables. A truth table shows the result for every combination of input truth values.")
     add("IMG0001", algo, "Other/Organisation.pdf", 2, -40)
     for n, seen in [(1, -30), (2, -23), (3, -16), (4, -9), (5, -2)]:
         add("IMG0003", business, f"Slides/Lecture S{n:02d} - Session {n}.pdf", 30 + n, seen)
@@ -212,11 +212,11 @@ def board_demo(case):
     sources = {
         "moodle:deadlines": [event("IMG0003", "Task 5 - Fictional sustainability report", "assignment",
                                    "https://www.moodle.tum.de/mod/assign/view.php?id=91", when(1, 2))],
-        "moodle:shorttest-900001": [event("IMG0001", "Short Test 1（虚构）", "exam",
+        "moodle:shorttest-900001": [event("IMG0001", "Sample Short Test 1", "exam",
                                           "https://www.moodle.tum.de/mod/forum/discuss.php?d=91", when(2, 6),
-                                          "虚构说明：老师在论坛说明范围是第 1–4 讲，闭卷 45 分钟。")],
+                                          "The sample announcement lists lectures 1–4 and a 45-minute closed-book test.")],
         "artemis:901": [event("IMG0001", title, "assignment", f"https://artemis.tum.de/courses/901/exercises/{9100 + i}",
-                              when(days, 11), "参与：result；得分：100.0%" if days < 0 else None)
+                              when(days, 11), "Submitted · Score 100.0%" if days < 0 else None)
                         for i, (title, days) in enumerate(exercises)],
     }
     planner_dir.joinpath("检查记录.json").write_text(json.dumps({"version": 1, "outbox": {}, "sent": {}, "thresholds": {},
@@ -237,8 +237,8 @@ def board_demo(case):
     # Coarse knowledge points for two lectures; lecture 4 was updated after its points were written.
     import course_board
     lecture = lambda n: next(i for i in items.values() if f"Lecture {n} - " in i["path"])
-    topics = {1: [("命题与真值表", [3, 18], "真值表列出变量的每种真假组合，并计算命题的真值。"), ("集合与运算", [19, 40]), ("归纳证明", [41, 48])],
-              4: [("图的表示", [2, 15]), ("遍历：BFS 与 DFS", [16, 30], "按层与按深度两种顺序"), ("最短路径", [31, 44])]}
+    topics = {1: [("Propositions and truth tables", [3, 18], "A truth table evaluates a proposition for every combination of input truth values."), ("Sets and operations", [19, 40]), ("Proof by induction", [41, 48])],
+              4: [("Graph representations", [2, 15]), ("Traversal with BFS and DFS", [16, 30], "BFS explores level by level. DFS follows each branch before backtracking."), ("Shortest paths", [31, 44])]}
     stored = {}
     for n, rows in topics.items():
         item = f"m:IMG0001:slides:{n}"
@@ -291,6 +291,49 @@ def focus_demo(case):
     case.planner_dir.joinpath(focus.FILE).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
 
 
+def platform_demo(case):
+    """Fictional platform data and a timetable change for the offline presentation."""
+    import conflict_engine
+    import planner
+
+    today = planner.berlin_now().date()
+    original_day = (today + timedelta(days=1)).isoformat()
+    moved_day = (today + timedelta(days=2)).isoformat()
+    course_key, course_title = "IMG0001", "Imaginary Algorithms"
+    course_url = "https://www.moodle.tum.de/course/view.php?id=900001"
+    location = "Heilbronn Campus"
+    case.results.update(
+        list_courses=[{"id": 900001, "name": course_title, "url": course_url}],
+        list_activities=[{"type": "resource", "name": "Lecture 1 slides", "section": "Week 1",
+                          "available": True, "url": "https://www.moodle.tum.de/mod/resource/view.php?id=91"}],
+        list_files=[],
+        grades=[{"course_id": 900001, "course_name": course_title, "grade": "1.7"}],
+        tumonline_calendar={"events": [{"start": f"{original_day} 10:00", "end": f"{original_day} 11:30",
+                                        "title": course_title, "appointment_type": "Lecture", "locations": [location]}]},
+        tumonline_courses=[{"course_number": course_key, "title": course_title,
+                            "semester": "Winter semester", "type": "Lecture"}],
+        tumonline_grades=[{"date": today.isoformat(), "title": course_title, "grade": "1.7", "credits": 6}],
+    )
+    original = {"date": original_day, "start": "10:00", "end": "11:30", "location": location}
+    moved = {"date": moved_day, "start": "14:00", "end": "15:30", "location": location}
+    commitments = [
+        {"id": "demo-lecture", "type": "class", "recurrence": "once", "course_key": course_key,
+         "title": "Algorithms lecture", **original},
+        {"id": "demo-tutorial", "type": "class", "recurrence": "once", "course_key": "IMG0003",
+         "title": "Business tutorial", "date": moved_day, "start": "14:30", "end": "16:00", "location": location},
+    ]
+    change = {"id": "demo-reschedule", "course_key": course_key, "title": "Algorithms lecture",
+              "type": "reschedule", "scope": "once", "original": original, "new": moved,
+              "source": "moodle:demo-announcement", "confidence": 1.0, "confirmed_by": "professor",
+              "quote": "The Algorithms lecture has been moved to 14:00."}
+    planner._write_json(case.planner_dir / conflict_engine.LEDGER, {
+        "version": 1, "timezone": "Europe/Berlin",
+        "semester": {"start": today.isoformat(), "end": (today + timedelta(days=30)).isoformat()},
+        "commitments": commitments,
+    })
+    planner._write_json(case.planner_dir / conflict_engine.CHANGES, {"version": 1, "changes": [change]})
+
+
 def today_plan(case):
     """A fictional plan for today and yesterday, some ticks and a Moodle calendar event (README screenshots)."""
     import planner
@@ -303,38 +346,38 @@ def today_plan(case):
         return {"id": id, "section": "course", "course": course, "course_key": key, "kind": kind, "required": True,
                 "origin": "new", "minutes": minutes, "title": title, "detail": detail, **extra}
     yesterday = [
-        task("ds-lec5", "INHN0004", "Pretend Discrete Structures", "lecture", 60, "第 5 讲：关系与等价类",
-             "读讲义第 1–24 页，自己写出等价类的三个例子。", links=[{"text": "课件", "url": moodle + "11"}]),
-        task("db-sheet4", "INHN0011", "Pretend Databases", "exercise", 70, "习题 4：关系代数",
-             "做第 1–3 题，第 3 题画出查询树。", links=[{"text": "习题", "url": moodle + "12"}]),
+        task("ds-lec5", "INHN0004", "Pretend Discrete Structures", "lecture", 60, "Lecture 5 · Relations and equivalence classes",
+             "Read pages 1–24 and write three examples of equivalence classes.", links=[{"text": "Slides", "url": moodle + "11"}]),
+        task("db-sheet4", "INHN0011", "Pretend Databases", "exercise", 70, "Exercise sheet 4 · Relational algebra",
+             "Solve exercises 1–3 and draw the query tree for exercise 3.", links=[{"text": "Exercises", "url": moodle + "12"}]),
     ]
     tasks = [
-        task("an-test2", "INHN0014", "Pretend Analysis", "test_prep", 90, "复习第 3 章：级数收敛判别",
-             "重做讲义例 3.2–3.8，限时完成往年测验第 2 题。", tags=[{"text": "测验 2 还有 3 天", "hot": True}],
+        task("an-test2", "INHN0014", "Pretend Analysis", "test_prep", 90, "Review chapter 3 · Series convergence tests",
+             "Rework examples 3.2–3.8 and time yourself on question 2 from a past quiz.", tags=[{"text": "Quiz 2 in 3 days", "hot": True}],
              due_at=f"{day(3)}T12:15:00{zone}"),
-        task("fop-h05", "INHN0002", "Pretend Programming", "deadline", 60, "H05E01：库存管理（Artemis）",
-             "先写测试再实现；提交前跑一遍全部测试。", tags=["计分作业"], due_at=f"{day(1)}T23:59:00{zone}",
+        task("fop-h05", "INHN0002", "Pretend Programming", "deadline", 60, "H05E01 · Inventory Management in Artemis",
+             "Write the tests first and run the full suite before submitting.", tags=["Graded assignment"], due_at=f"{day(1)}T23:59:00{zone}",
              links=[{"text": "Artemis", "url": "https://artemis.tum.de/courses/901/exercises/9101"}]),
-        task("ds-sheet5", "INHN0004", "Pretend Discrete Structures", "exercise", 75, "Tutorial 5 第 1–4 题",
-             "第 4 题写出完整的归纳证明。", links=[{"text": "习题", "url": moodle + "13"}]),
-        task("db-lec6", "INHN0011", "Pretend Databases", "lecture", 50, "第 6 讲：SQL 连接与分组",
-             "读课件第 1–30 页，在示例库里跑通 4 条查询。", links=[{"text": "课件", "url": moodle + "14"}]),
-        task("in-lec7", "INHN0001", "Pretend Informatics", "lecture", 45, "第 7 讲：递归与归纳",
-             "看完讲座录像，整理递归三要素。"),
-        {"id": "research-1", "section": "research", "course": "科研", "course_key": "research", "kind": "research",
-         "required": False, "origin": "new", "minutes": 120, "title": "读论文并整理笔记"},
+        task("ds-sheet5", "INHN0004", "Pretend Discrete Structures", "exercise", 75, "Tutorial 5 · Exercises 1–4",
+             "Write a full induction proof for exercise 4.", links=[{"text": "Exercises", "url": moodle + "13"}]),
+        task("db-lec6", "INHN0011", "Pretend Databases", "lecture", 50, "Lecture 6 · SQL joins and grouping",
+             "Read pages 1–30 and run four queries on the sample database.", links=[{"text": "Slides", "url": moodle + "14"}]),
+        task("in-lec7", "INHN0001", "Pretend Informatics", "lecture", 45, "Lecture 7 · Recursion and induction",
+             "Watch the lecture and summarize the three parts of a recursive solution."),
+        {"id": "research-1", "section": "research", "course": "Research", "course_key": "research", "kind": "research",
+         "required": False, "origin": "new", "minutes": 120, "title": "Read the paper and organize notes"},
     ]
     upcoming = [
-        {"date": day(3), "time": "12:15", "course": "Pretend Analysis", "course_key": "INHN0014", "title": "测验 2",
-         "note": "计入加分", "kind": "test"},
-        {"date": day(9), "course": "Pretend Discrete Structures", "course_key": "INHN0004", "title": "短测 2", "kind": "test"},
-        {"date": day(16), "course": "Pretend Databases", "course_key": "INHN0011", "title": "期末考试报名截止", "kind": "registration"},
+        {"date": day(3), "time": "12:15", "course": "Pretend Analysis", "course_key": "INHN0014", "title": "Quiz 2",
+         "note": "Counts toward bonus credit", "kind": "test"},
+        {"date": day(9), "course": "Pretend Discrete Structures", "course_key": "INHN0004", "title": "Short Test 2", "kind": "test"},
+        {"date": day(16), "course": "Pretend Databases", "course_key": "INHN0011", "title": "Final exam registration closes", "kind": "registration"},
     ]
     base = {"version": 1, "targets": {"course_hours": "6–8", "research_hours": 2},
             "sources": [{"name": "Moodle", "ok": True}, {"name": "Artemis", "ok": True}, {"name": "TUMonline", "ok": True}]}
     plans = case.planner_dir / "计划"
     for date, rows, extra in [(day(-1), yesterday, {}), (day(0), tasks, {"upcoming": upcoming, "notices": [
-            {"text": "离散结构：老师在论坛确认短测 2 的范围是第 1–5 讲。", "url": "https://www.moodle.tum.de/mod/forum/discuss.php?d=92"}]})]:
+            {"text": "Discrete Structures · The forum announcement confirms that Short Test 2 covers lectures 1–5.", "url": "https://www.moodle.tum.de/mod/forum/discuss.php?d=92"}]})]:
         planner._write_json(plans / f"{date}.json", {**base, "date": date, "generated_at": f"{day(-1)}T23:34:00{zone}",
                                                      "tasks": rows, **extra})
     at = now.isoformat(timespec="seconds")
@@ -362,6 +405,7 @@ def main():
     artemis_demo(case)
     board_demo(case)
     focus_demo(case)
+    platform_demo(case)
     if args.today_plan:
         today_plan(case)
     if args.stress:
